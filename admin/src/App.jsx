@@ -142,7 +142,7 @@ export default function App(){
     <footer>BARBERLY · لوحة الإدارة المركزية <span>لوحة المالك · 2.0.0</span></footer>
    </section>
   </main>
-  {detail&&<Detail item={detail} onClose={()=>setDetail(null)}/>}
+  {detail&&<Detail item={detail} onClose={()=>setDetail(null)} onAction={runAdminAction} busy={mutationBusy}/>}
  </div>;
 }
 function Metric({icon:Icon,title,value,note}){return <article className="metric"><div><Icon size={20}/></div><span>{title}</span><b>{Number(value).toLocaleString('ar-DZ')}</b><small>{note}</small></article>}
