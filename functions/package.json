@@ -9,7 +9,7 @@
   "scripts": {
     "build": "tsc",
     "lint": "tsc --noEmit",
-    "test": "npm run build && node --test --test-concurrency=1 test/queue.test.cjs test/firestore-rules.test.mjs test/admin-access.test.mjs test/callable-emulator.test.mjs"
+    "test": "npm run build && node --test --test-concurrency=1 test/queue.test.cjs test/firestore-rules.test.mjs test/admin-access.test.mjs test/callable-emulator.test.mjs test/admin-callables.test.mjs"
   },
   "dependencies": {
     "firebase-admin": "^14.5.1",
