@@ -255,7 +255,7 @@ export const adminUpdateAccountProfile = onCall({ region: REGION }, async (reque
   const uid = text(request.data?.uid, 'uid', 128);
   const displayName = text(request.data?.displayName, 'اسم الحساب', 80);
   const phoneNumber = text(request.data?.phoneNumber, 'رقم الهاتف', 16);
-  if (!/^\\+213[0-9]{9}$/.test(phoneNumber)) {
+  if (!/^\+213[0-9]{9}$/.test(phoneNumber)) {
     throw new HttpsError('invalid-argument', 'رقم الهاتف يجب أن يكون بالصيغة الجزائرية +213 متبوعاً بتسعة أرقام.');
   }
   const profileRef = db().doc('profiles/' + uid);

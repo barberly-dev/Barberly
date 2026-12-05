@@ -142,7 +142,7 @@ export default function App(){
     <footer>BARBERLY · لوحة الإدارة المركزية <span>لوحة المالك · 2.0.0</span></footer>
    </section>
   </main>
-  {detail&&<Detail item={detail} onClose={()=>setDetail(null)} onAction={runAdminAction} busy={mutationBusy}/>}
+  {detail&&<Detail item={detail} onClose={()=>setDetail(null)}/>}
  </div>;
 }
 function Metric({icon:Icon,title,value,note}){return <article className="metric"><div><Icon size={20}/></div><span>{title}</span><b>{Number(value).toLocaleString('ar-DZ')}</b><small>{note}</small></article>}
@@ -188,11 +188,6 @@ function Detail({item,onClose,onAction,busy}){
   const phone=window.prompt('رقم الهاتف',item.phone||'');if(phone===null)return;
   action('adminUpdateShop',{shopId,name,city,phone});
  };
- const changeAccount=()=>{
-  const displayName=window.prompt('اسم الحساب',item.displayName||'');if(displayName===null)return;
-  const phoneNumber=window.prompt('رقم الهاتف بصيغة +213XXXXXXXXX',item.phoneNumber||'');if(phoneNumber===null)return;
-  action('adminUpdateAccountProfile',{uid,displayName,phoneNumber});
- };
  const changeSubscription=()=>{
   const plan=window.prompt('الخطة: free أو monthly أو yearly',item.plan||item.subscriptionPlan||'free');if(plan===null)return;
   const status=window.prompt('الحالة: active أو trial أو expired أو cancelled',item.subscriptionStatus||'trial');if(status===null)return;
@@ -207,7 +202,7 @@ function Detail({item,onClose,onAction,busy}){
   <section className="detail-panel"><div className="detail-head"><div><small>تفاصيل وإجراءات آمنة</small><h2>{item.kind||'تفاصيل'}</h2></div><button className="icon-btn" onClick={onClose} disabled={busy}><X/></button></div>
    <div className="detail-list">{Object.entries(item).filter(([k])=>k!=='kind').map(([k,v])=><div key={k}><span>{k}</span><b>{k.toLowerCase().includes('date')||k.endsWith('At')||k.toLowerCase().includes('end')?fmtDate(v):display(v)}</b></div>)}</div>
    {(isShop)&&<div className="detail-actions"><b>إدارة المحل</b><button className="export" disabled={busy} onClick={changeShop}>تعديل البيانات</button><button className="export" disabled={busy} onClick={()=>action('adminUpdateShop',{shopId,status:'open'})}>فتح المحل</button><button className="export" disabled={busy} onClick={()=>action('adminUpdateShop',{shopId,status:'closed'})}>إغلاق المحل</button><button className="export" disabled={busy} onClick={()=>action('adminUpdateShop',{shopId,status:'suspended'})}>تعليق المحل</button></div>}
-   {isAccount&&<div className="detail-actions"><b>إدارة الحساب</b><button className="export" disabled={busy} onClick={changeAccount}>تعديل الاسم والهاتف</button><button className="export" disabled={busy} onClick={()=>{if(window.confirm(suspended?'إعادة تفعيل هذا الحساب؟':'تعليق هذا الحساب ومنعه من تسجيل الدخول؟'))action('adminSetAccountStatus',{uid,suspended:!suspended});}}>{suspended?'إعادة تفعيل الحساب':'تعليق الحساب'}</button></div>}
+   {isAccount&&<div className="detail-actions"><b>إدارة الحساب</b><button className="export" disabled={busy} onClick={()=>{if(window.confirm(suspended?'إعادة تفعيل هذا الحساب؟':'تعليق هذا الحساب ومنعه من تسجيل الدخول؟'))action('adminSetAccountStatus',{uid,suspended:!suspended});}}>{suspended?'إعادة تفعيل الحساب':'تعليق الحساب'}</button></div>}
    {isReservation&&<div className="detail-actions"><b>إدارة الحجز والطابور</b>{['called','serving','completed','cancelled','skipped'].map(status=><button key={status} className="export" disabled={busy||['completed','cancelled','skipped'].includes(item.status)} onClick={()=>{if(window.confirm('تأكيد تغيير حالة الحجز إلى '+label(status)+'؟'))action('adminTransitionReservation',{shopId:item.shopId,reservationId,status});}}>{label(status)}</button>)}</div>}
    {item.kind==='اشتراك محل'&&<div className="detail-actions"><b>إدارة الاشتراك</b><button className="export" disabled={busy} onClick={changeSubscription}>تعديل الخطة والفترة</button></div>}
    {busy&&<p className="detail-foot">جارٍ تنفيذ العملية وتحديث البيانات…</p>}

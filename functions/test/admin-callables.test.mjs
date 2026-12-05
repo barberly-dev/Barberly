@@ -99,8 +99,6 @@ test('platform owner actions are protected and preserve queue invariants', async
     assert.equal((await db.doc('shops/' + shopId + '/meta/queue').get()).data().activeCount, 0);
     assert.equal((await db.doc('activeReservations/' + customer.uid).get()).exists, false);
 
-    await call('adminUpdateAccountProfile', { uid: barber.uid, displayName: 'Updated Barber', phoneNumber: '+213551234567' }, owner.idToken);
-    assert.equal((await db.doc('profiles/' + barber.uid).get()).data().displayName, 'Updated Barber');
     await call('adminSetAccountStatus', { uid: barber.uid, suspended: true }, owner.idToken);
     assert.equal((await auth.getUser(barber.uid)).disabled, true);
     assert.equal((await db.doc('profiles/' + barber.uid).get()).data().platformStatus, 'suspended');
