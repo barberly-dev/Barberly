@@ -85,7 +85,7 @@ export const adminUpdateShop = onCall({ region: REGION }, async (request) => {
   }
   if (!Object.keys(allowed).length) throw new HttpsError('invalid-argument', 'لا توجد تغييرات لحفظها.');
   let before: Record<string, unknown> = {};
-  await db.runTransaction(async (tx) => {
+  await db().runTransaction(async (tx) => {
     const shop = await tx.get(shopRef);
     if (!shop.exists) throw new HttpsError('not-found', 'المحل غير موجود.');
     if (allowed.queueCapacity !== undefined) {
@@ -99,7 +99,7 @@ export const adminUpdateShop = onCall({ region: REGION }, async (request) => {
         throw new HttpsError('failed-precondition', 'لا يمكن جعل سعة الطابور أقل من عدد الأدوار النشطة.');
       }
     }
-    before = Object.fromEntries(Object.keys(allowed).map((key) => [key, shop.get(key)]));
+    before = Object.fromEntries(Object.keys(allowed).map((key) => [key, shop.get(key) ?? null]));
     tx.update(shopRef, { ...allowed, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor });
   });
   await audit(actor, 'shop.update', 'shop', shopId, before, allowed);
@@ -166,7 +166,7 @@ export const adminUpdateSubscription = onCall({ region: REGION }, async (request
     subscriptionUpdatedAt: FieldValue.serverTimestamp(),
     subscriptionUpdatedBy: actor,
   };
-  await db.runTransaction(async (tx) => {
+  await db().runTransaction(async (tx) => {
     const shop = await tx.get(shopRef);
     if (!shop.exists) throw new HttpsError('not-found', 'المحل غير موجود.');
     before = {
@@ -196,7 +196,7 @@ export const adminTransitionReservation = onCall({ region: REGION }, async (requ
   const metaRef = shopRef.collection('meta').doc('queue');
   const publicQueueRef = shopRef.collection('publicQueue').doc(reservationId);
   let previousStatus = '';
-  await db.runTransaction(async (tx) => {
+  await db().runTransaction(async (tx) => {
     const reservation = await tx.get(reservationRef);
     if (!reservation.exists) throw new HttpsError('not-found', 'الحجز غير موجود.');
     const data = reservation.data()!;
