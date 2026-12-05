@@ -410,3 +410,5 @@ export const setShopStatus = onCall({ region: REGION }, async (request) => {
   });
   return { success: true, status };
 });
+
+export * from './admin';
