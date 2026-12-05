@@ -1,0 +1,65 @@
+name: Deploy BARBERLY Cloud Functions
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_live:
+        description: "Confirm deployment of Cloud Functions to Firebase project barberly-1f089"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: barberly-cloud-functions-live
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy trusted backend functions only
+    if: github.ref == 'refs/heads/main' && inputs.confirm_live == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Install backend dependencies and build
+        working-directory: functions
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Validate protected Firebase deployment credential
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089 }}
+        run: |
+          set -euo pipefail
+          test -n "$FIREBASE_SERVICE_ACCOUNT" || {
+            echo "::error::Missing repository Actions secret FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089."
+            exit 1
+          }
+          python3 -c 'import json,sys; json.loads(sys.stdin.read())' <<< "$FIREBASE_SERVICE_ACCOUNT"
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools@15.36.0
+
+      - name: Deploy Cloud Functions only
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089 }}
+        run: |
+          set -euo pipefail
+          KEY_FILE="$RUNNER_TEMP/barberly-functions-service-account.json"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          export GOOGLE_APPLICATION_CREDENTIALS="$KEY_FILE"
+          firebase deploy --only functions --project barberly-1f089 --non-interactive

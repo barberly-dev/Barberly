@@ -249,26 +249,3 @@ export const adminTransitionReservation = onCall({ region: REGION }, async (requ
     { shopId, status: previousStatus }, { shopId, status: nextStatus });
   return { success: true, status: nextStatus };
 });
-
-export const adminUpdateAccountProfile = onCall({ region: REGION }, async (request) => {
-  const actor = await requirePlatformOwner(request);
-  const uid = text(request.data?.uid, 'uid', 128);
-  const displayName = text(request.data?.displayName, 'اسم الحساب', 80);
-  const phoneNumber = text(request.data?.phoneNumber, 'رقم الهاتف', 16);
-  if (!/^\+213[0-9]{9}$/.test(phoneNumber)) {
-    throw new HttpsError('invalid-argument', 'رقم الهاتف يجب أن يكون بالصيغة الجزائرية +213 متبوعاً بتسعة أرقام.');
-  }
-  const profileRef = db().doc('profiles/' + uid);
-  let before: Record<string, unknown> = {};
-  await db().runTransaction(async (tx) => {
-    const profile = await tx.get(profileRef);
-    if (!profile.exists) throw new HttpsError('not-found', 'ملف الحساب غير موجود.');
-    if (!['barber', 'customer'].includes(String(profile.data()?.role))) {
-      throw new HttpsError('failed-precondition', 'نوع الحساب غير قابل للتعديل من لوحة المالك.');
-    }
-    before = { displayName: profile.get('displayName') ?? null, phoneNumber: profile.get('phoneNumber') ?? null };
-    tx.update(profileRef, { displayName, phoneNumber, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor });
-  });
-  await audit(actor, 'account.profile.update', 'profile', uid, before, { displayName, phoneNumber });
-  return { success: true };
-});
