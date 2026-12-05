@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { Activity, CalendarDays, ChevronLeft, ExternalLink, LayoutDashboard, LogOut, Menu, RefreshCw, Scissors, Search, ShieldCheck, Store, Users, X, AlertCircle, Download, CreditCard, BarChart3, Eye, Clock3, Database, FileText } from 'lucide-react';
-import { auth, db, configured } from './firebase';
+import { auth, db, callableFunctions, configured } from './firebase';
+import { httpsCallable } from 'firebase/functions';
 
 const pages = [
  ['home','نظرة عامة',LayoutDashboard],['shops','المحلات',Store],['users','الحسابات',Users],
@@ -31,7 +32,7 @@ export default function App(){
  const [resending,setResending]=useState(false),[resendMessage,setResendMessage]=useState(''),[resettingPassword,setResettingPassword]=useState(false),[resetMessage,setResetMessage]=useState('');
  const resendInProgress=useRef(false);
  const [page,setPage]=useState('home'),[mobile,setMobile]=useState(false),[loading,setLoading]=useState(false);
- const [data,setData]=useState({profiles:[],shops:[],reservations:[]}),[synced,setSynced]=useState(null),[detail,setDetail]=useState(null);
+ const [data,setData]=useState({profiles:[],shops:[],reservations:[]}),[synced,setSynced]=useState(null),[detail,setDetail]=useState(null),[mutationBusy,setMutationBusy]=useState(false);
  useEffect(()=>{
   if(!auth){setChecking(false);return;}
   return onAuthStateChanged(auth,async u=>{
@@ -83,6 +84,13 @@ export default function App(){
   finally{setLoading(false);}
  };
  useEffect(()=>{if(allowed)refresh();},[allowed]);
+ const runAdminAction=async(name,payload)=>{
+  if(!callableFunctions){setError('خدمات الإدارة غير مهيأة.');return;}
+  setMutationBusy(true);setError('');
+  try{await httpsCallable(callableFunctions,name)(payload);await refresh();setDetail(null);}
+  catch(e){setError(e.message||'تعذر تنفيذ العملية الإدارية.');}
+  finally{setMutationBusy(false);}
+ };
  const stats=useMemo(()=>({
   users:data.profiles.length,barbers:data.profiles.filter(x=>x.role==='barber').length,customers:data.profiles.filter(x=>x.role==='customer').length,
   shops:data.shops.length,open:data.shops.filter(x=>x.status==='open').length,
@@ -125,12 +133,12 @@ export default function App(){
      <div className="panel"><div className="panel-head"><div><h3>أحدث الحجوزات</h3><p>آخر السجلات المتاحة من المحلات</p></div><button className="link" onClick={()=>setPage('reservations')}>عرض الكل ←</button></div><Reservations rows={data.reservations.slice(0,8)} shops={data.shops} onSelect={setDetail}/></div>
     </>}
     {page==='shops'&&<DataTable title="إدارة المحلات" subtitle="ملفات المحلات وبيانات المالك والحالة والتشغيل." rows={data.shops} columns={[['name','اسم المحل'],['city','المدينة'],['status','الحالة'],['ownerId','معرّف المالك'],['createdAt','تاريخ الإنشاء']]} searchKeys={['name','city','ownerId','id']} onSelect={setDetail} exportName="barberly-shops.csv"/>}
-    {page==='users'&&<DataTable title="إدارة الحسابات" subtitle="ملفات الحلاقين والزبائن والاتصال والارتباط بالمحل." rows={data.profiles} columns={[['displayName','الاسم'],['role','نوع الحساب'],['email','البريد الإلكتروني'],['phoneNumber','الهاتف'],['shopName','المحل المرتبط'],['createdAt','تاريخ التسجيل']]} searchKeys={['displayName','email','phoneNumber','uid','shopName']} onSelect={setDetail} exportName="barberly-accounts.csv"/>}
+    {page==='users'&&<DataTable title="إدارة الحسابات" subtitle="ملفات الحلاقين والزبائن والاتصال والارتباط بالمحل." rows={data.profiles} columns={[['displayName','الاسم'],['role','نوع الحساب'],['platformStatus','حالة المنصة'],['email','البريد الإلكتروني'],['phoneNumber','الهاتف'],['shopName','المحل المرتبط'],['createdAt','تاريخ التسجيل']]} searchKeys={['displayName','email','phoneNumber','uid','shopName']} onSelect={setDetail} exportName="barberly-accounts.csv"/>}
     {page==='reservations'&&<><div className="page-title"><div><small>مركز المتابعة</small><h1>الحجوزات والطوابير</h1><p>بحث حسب الزبون أو المحل أو رقم الدور والحالة.</p></div><button className="export" onClick={()=>downloadCsv('barberly-reservations.csv',['رقم الدور','الزبون','الهاتف','المحل','الحالة','المصدر','وقت الحجز'],data.reservations.map(r=>[r.queueNumber,r.customerName,r.customerPhone,r.shopId,label(r.status),r.source,fmtDate(r.createdAt)]))}><Download size={16}/> تصدير CSV</button></div><Reservations rows={data.reservations} shops={data.shops} searchable onSelect={setDetail}/></>}
     {page==='subscriptions'&&<Subscriptions shops={data.shops} onSelect={setDetail}/>}
     {page==='reports'&&<Reports data={data} stats={stats}/>}
     {page==='updates'&&<><div className="page-title"><div><small>قناة الإصدارات</small><h1>تحديثات التطبيقات</h1><p>الوصول إلى الإصدارات المنشورة لكل تطبيق.</p></div></div><div className="update-cards"><a href="https://github.com/barberly-dev/BARBERLY-Updates/releases" target="_blank" rel="noreferrer"><Scissors/><b>تطبيق الحلاق</b><span>فتح قناة الإصدارات <ExternalLink size={15}/></span></a><a href="https://github.com/barberly-dev/BARBERLY-Updates/releases" target="_blank" rel="noreferrer"><Users/><b>تطبيق الزبون</b><span>فتح قناة الإصدارات <ExternalLink size={15}/></span></a></div><div className="note"><ShieldCheck/><p>تعرض هذه الصفحة قناة الإصدارات. نشر إصدار جديد يتم عبر مسار GitHub Actions المعتمد، ولا تنشر اللوحة ملفات APK مباشرة.</p></div></>}
-    {page==='system'&&<><div className="page-title"><div><small>المراقبة التقنية</small><h1>حالة النظام والاتصال</h1><p>معلومات الاتصال ومصدر البيانات وآخر مزامنة.</p></div></div><div className="system-grid"><Info icon={ShieldCheck} title="مصادقة المالك" value="متحقق" note="البريد مؤكد وسجل admins/{UID} يحمل role = owner"/><Info icon={Database} title="قاعدة البيانات" value="Firestore" note="المشروع الحالي barberly-1f089 · europe-west1"/><Info icon={Clock3} title="آخر مزامنة" value={synced?fmtDate(synced):'لم تتم'} note="المزامنة يدوية عبر زر التحديث"/><Info icon={FileText} title="حدود القراءة" value="1000 / 500 / 500" note="حسابات / محلات / حجوزات في كل مزامنة"/></div><div className="note"><ShieldCheck/><p>لا تنفذ هذه اللوحة عمليات حذف أو تعديل جماعي. قواعد Firestore الحالية تمنح المالك القراءة فقط، ولا يتم تجاوزها من واجهة المتصفح.</p></div></>}
+    {page==='system'&&<><div className="page-title"><div><small>المراقبة التقنية</small><h1>حالة النظام والاتصال</h1><p>معلومات الاتصال ومصدر البيانات وآخر مزامنة.</p></div></div><div className="system-grid"><Info icon={ShieldCheck} title="مصادقة المالك" value="متحقق" note="البريد مؤكد وسجل admins/{UID} يحمل role = owner"/><Info icon={Database} title="قاعدة البيانات" value="Firestore" note="المشروع الحالي barberly-1f089 · europe-west1"/><Info icon={Clock3} title="آخر مزامنة" value={synced?fmtDate(synced):'لم تتم'} note="المزامنة يدوية عبر زر التحديث"/><Info icon={FileText} title="حدود القراءة" value="1000 / 500 / 500" note="حسابات / محلات / حجوزات في كل مزامنة"/></div><div className="note"><ShieldCheck/><p>تُنفّذ عمليات المالك الحساسة عبر Cloud Functions بعد التحقق من البريد المؤكد وسجل المالك، مع سجل تدقيق لكل تغيير. لا توجد صلاحية كتابة عامة في المتصفح.</p></div></>}
     <footer>BARBERLY · لوحة الإدارة المركزية <span>لوحة المالك · 2.0.0</span></footer>
    </section>
   </main>
@@ -153,7 +161,7 @@ function Reservations({rows,shops,searchable=false,onSelect}){
 }
 function Subscriptions({shops,onSelect}){
  const rows=shops.map(subscriptionOf),trial=rows.filter(x=>x.trial),known=rows.filter(x=>x.status!=='غير محدد');
- return <><div className="page-title"><div><small>الفوترة والخطط</small><h1>الاشتراكات والتجربة</h1><p>قراءة الحقول المتوفرة فعلياً في مستندات المحلات؛ لا يتم إنشاء أو تعديل اشتراك من المتصفح.</p></div><b>{known.length} اشتراك ببيانات معروفة</b></div>
+ return <><div className="page-title"><div><small>الفوترة والخطط</small><h1>الاشتراكات والتجربة</h1><p>قراءة الحقول المتوفرة فعلياً في مستندات المحلات؛ تُنفّذ تغييرات الخطط من خلال وظائف خادمية تتحقق من صلاحية المالك.</p></div><b>{known.length} اشتراك ببيانات معروفة</b></div>
  <div className="stats"><Metric icon={CreditCard} title="محلات ببيانات اشتراك" value={known.length} note="من المحلات المحملة"/><Metric icon={Clock3} title="حقول تجربة موجودة" value={trial.length} note="حسب وجود تاريخ انتهاء تجربة"/><Metric icon={Store} title="محلات دون بيانات اشتراك" value={shops.length-known.length} note="تحتاج تهيئة سياسة الاشتراك"/></div>
  <div className="table-wrap"><table><thead><tr><th>المحل</th><th>الخطة</th><th>الحالة</th><th>تاريخ الانتهاء / التجربة</th><th>التفاصيل</th></tr></thead><tbody>{rows.map(x=><tr key={x.shop.id}><td>{x.shop.name||x.shop.id}</td><td>{label(x.plan)}</td><td><Pill value={x.status}/></td><td>{fmtDate(x.end)}</td><td><button className="row-action" onClick={()=>onSelect({kind:'اشتراك محل',...x.shop})}><Eye size={15}/> عرض</button></td></tr>)}</tbody></table>{!rows.length&&<div className="empty">لا توجد محلات بعد.</div>}</div></>;
 }
@@ -165,7 +173,43 @@ function Reports({data,stats}){
  <div className="grid-two"><div className="panel"><h3>الحجوزات حسب الحالة</h3>{byStatus.map(x=><Bar key={x.name} label={x.name} value={x.value} total={Math.max(data.reservations.length,1)}/>)}</div><div className="panel"><h3>المحلات حسب المدينة</h3>{byCity.length?byCity.map(([city,n])=><Bar key={city} label={city} value={n} total={Math.max(stats.shops,1)}/>):<div className="empty">لا توجد بيانات مدن.</div>}</div></div>
  </>;
 }
-function Detail({item,onClose}){return <div className="detail-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><section className="detail-panel"><div className="detail-head"><div><small>عرض السجل</small><h2>{item.kind||'تفاصيل'}</h2></div><button className="icon-btn" onClick={onClose}><X/></button></div><div className="detail-list">{Object.entries(item).filter(([k])=>k!=='kind').map(([k,v])=><div key={k}><span>{k}</span><b>{k.toLowerCase().includes('date')||k.endsWith('At')||k.toLowerCase().includes('end')?fmtDate(v):display(v)}</b></div>)}</div><p className="detail-foot">عرض فقط · لا يتم تعديل بيانات Firebase من نافذة التفاصيل.</p></section></div>}
+function Detail({item,onClose,onAction,busy}){
+ const action=async(name,payload)=>{if(busy)return;await onAction(name,payload);};
+ const shopId=item.shopId||item.id;
+ const uid=item.uid||item.id;
+ const reservationId=item.id;
+ const isShop=['محل','اشتراك محل'].includes(item.kind);
+ const isAccount=item.kind==='حساب';
+ const isReservation=item.kind==='حجز';
+ const suspended=item.platformStatus==='suspended';
+ const changeShop=()=>{
+  const name=window.prompt('اسم المحل',item.name||'');if(name===null)return;
+  const city=window.prompt('المدينة',item.city||'');if(city===null)return;
+  const phone=window.prompt('رقم الهاتف',item.phone||'');if(phone===null)return;
+  action('adminUpdateShop',{shopId,name,city,phone});
+ };
+ const changeSubscription=()=>{
+  const plan=window.prompt('الخطة: free أو monthly أو yearly',item.plan||item.subscriptionPlan||'free');if(plan===null)return;
+  const status=window.prompt('الحالة: active أو trial أو expired أو cancelled',item.subscriptionStatus||'trial');if(status===null)return;
+  const trialText=window.prompt('نهاية التجربة بصيغة YYYY-MM-DD (اتركه فارغاً إن لم توجد)',item.trialEndsAt?new Date(dateValue(item.trialEndsAt)).toISOString().slice(0,10):'');
+  if(trialText===null)return;
+  const endText=window.prompt('نهاية الاشتراك بصيغة YYYY-MM-DD (اتركه فارغاً إن لم توجد)',item.subscriptionEndsAt?new Date(dateValue(item.subscriptionEndsAt)).toISOString().slice(0,10):'');
+  if(endText===null)return;
+  const toMillis=v=>v?Date.parse(v+'T23:59:59.000Z'):null;
+  action('adminUpdateSubscription',{shopId:item.id,plan,status,trialEndsAtMillis:toMillis(trialText),subscriptionEndsAtMillis:toMillis(endText)});
+ };
+ return <div className="detail-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)onClose();}}>
+  <section className="detail-panel"><div className="detail-head"><div><small>تفاصيل وإجراءات آمنة</small><h2>{item.kind||'تفاصيل'}</h2></div><button className="icon-btn" onClick={onClose} disabled={busy}><X/></button></div>
+   <div className="detail-list">{Object.entries(item).filter(([k])=>k!=='kind').map(([k,v])=><div key={k}><span>{k}</span><b>{k.toLowerCase().includes('date')||k.endsWith('At')||k.toLowerCase().includes('end')?fmtDate(v):display(v)}</b></div>)}</div>
+   {(isShop)&&<div className="detail-actions"><b>إدارة المحل</b><button className="export" disabled={busy} onClick={changeShop}>تعديل البيانات</button><button className="export" disabled={busy} onClick={()=>action('adminUpdateShop',{shopId,status:'open'})}>فتح المحل</button><button className="export" disabled={busy} onClick={()=>action('adminUpdateShop',{shopId,status:'closed'})}>إغلاق المحل</button><button className="export" disabled={busy} onClick={()=>action('adminUpdateShop',{shopId,status:'suspended'})}>تعليق المحل</button></div>}
+   {isAccount&&<div className="detail-actions"><b>إدارة الحساب</b><button className="export" disabled={busy} onClick={()=>{if(window.confirm(suspended?'إعادة تفعيل هذا الحساب؟':'تعليق هذا الحساب ومنعه من تسجيل الدخول؟'))action('adminSetAccountStatus',{uid,suspended:!suspended});}}>{suspended?'إعادة تفعيل الحساب':'تعليق الحساب'}</button></div>}
+   {isReservation&&<div className="detail-actions"><b>إدارة الحجز والطابور</b>{['called','serving','completed','cancelled','skipped'].map(status=><button key={status} className="export" disabled={busy||['completed','cancelled','skipped'].includes(item.status)} onClick={()=>{if(window.confirm('تأكيد تغيير حالة الحجز إلى '+label(status)+'؟'))action('adminTransitionReservation',{shopId:item.shopId,reservationId,status});}}>{label(status)}</button>)}</div>}
+   {item.kind==='اشتراك محل'&&<div className="detail-actions"><b>إدارة الاشتراك</b><button className="export" disabled={busy} onClick={changeSubscription}>تعديل الخطة والفترة</button></div>}
+   {busy&&<p className="detail-foot">جارٍ تنفيذ العملية وتحديث البيانات…</p>}
+   {!busy&&<p className="detail-foot">تُسجل العمليات الإدارية في سجل تدقيق خاص، ولا يمكن تغيير صلاحية المالك من هذه اللوحة.</p>}
+  </section>
+ </div>;
+}
 function SearchBox({value,onChange,placeholder='ابحث في السجلات…'}){return <div className="search"><Search size={18}/><input value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder}/></div>}
 function Pill({value}){const good=['open','completed','barber','active'].includes(value);const bad=['closed','cancelled','skipped','expired'].includes(value);return <span className={'pill '+(good?'good':bad?'bad':'neutral')}>{label(value)}</span>}
 function Info({icon:Icon,title,value,note}){return <article className="info-card"><Icon size={21}/><span>{title}</span><b>{value}</b><small>{note}</small></article>}
