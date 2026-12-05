@@ -8,6 +8,7 @@ on:
       - 'firebase.json'
       - 'functions/**'
       - '.github/workflows/firebase-deploy.yml'
+      - '.github/workflows/deploy-functions.yml'
   pull_request:
     paths:
       - 'firebase/firestore.rules'
