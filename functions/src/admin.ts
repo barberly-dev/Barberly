@@ -155,6 +155,9 @@ export const adminUpdateSubscription = onCall({ region: REGION }, async (request
   if (status === 'trial' && !trialEndsAt) {
     throw new HttpsError('invalid-argument', 'حدد تاريخ نهاية الفترة التجريبية.');
   }
+  if (status === 'active' && plan !== 'free' && !subscriptionEndsAt) {
+    throw new HttpsError('invalid-argument', 'حدد تاريخ نهاية الاشتراك المدفوع.');
+  }
   const shopRef = db().doc('shops/' + shopId);
   let before: Record<string, unknown> = {};
   const after = {

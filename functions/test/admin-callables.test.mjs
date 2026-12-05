@@ -70,6 +70,7 @@ test('platform owner actions are protected and preserve queue invariants', async
       status: 'open', queueCapacity: 10, averageServiceMinutes: 20,
     });
     await db.doc('shops/' + shopId + '/meta/queue').set({ sequence: 1, activeCount: 1 });
+    await db.doc('shops/' + shopId + '/members/' + barber.uid).set({ uid: barber.uid, role: 'owner' });
     const reservationId = 'reservation-' + randomBytes(4).toString('hex');
     await db.doc('shops/' + shopId + '/reservations/' + reservationId).set({
       shopId, customerId: customer.uid, customerName: 'Customer', queueNumber: 1, status: 'waiting',
@@ -91,6 +92,19 @@ test('platform owner actions are protected and preserve queue invariants', async
       subscriptionEndsAtMillis: Date.now() + 30 * 86400000,
     }, owner.idToken);
     assert.equal((await db.doc('shops/' + shopId).get()).data().subscriptionStatus, 'trial');
+    await call('adminUpdateSubscription', { shopId, plan: 'monthly', status: 'expired' }, owner.idToken);
+    await rejects('createWalkInReservation', {
+      shopId, customerName: 'Blocked Guest', customerPhone: '',
+    }, barber.idToken, 'FAILED_PRECONDITION');
+    await call('adminUpdateSubscription', {
+      shopId, plan: 'monthly', status: 'active',
+      subscriptionEndsAtMillis: Date.now() + 30 * 86400000,
+    }, owner.idToken);
+    const walkIn = await call('createWalkInReservation', {
+      shopId, customerName: 'Active Subscriber Guest', customerPhone: '',
+    }, barber.idToken);
+    await call('adminTransitionReservation', { shopId, reservationId: walkIn.reservationId, status: 'called' }, owner.idToken);
+    await call('adminTransitionReservation', { shopId, reservationId: walkIn.reservationId, status: 'skipped' }, owner.idToken);
 
     await call('adminTransitionReservation', { shopId, reservationId, status: 'called' }, owner.idToken);
     await call('adminTransitionReservation', { shopId, reservationId, status: 'serving' }, owner.idToken);
