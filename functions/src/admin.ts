@@ -3,7 +3,7 @@ import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { canTransitionReservation, isTerminalReservationStatus, activeReservationMatches } from './queue';
 
-const db = getFirestore();
+const db = () => getFirestore();
 const REGION = 'europe-west1';
 
 type AdminRequest = {
@@ -17,7 +17,7 @@ async function requirePlatformOwner(request: AdminRequest): Promise<string> {
   if (request.auth?.token?.email_verified !== true) {
     throw new HttpsError('permission-denied', 'أكد بريد المالك الإلكتروني أولاً.');
   }
-  const admin = await db.doc('admins/' + uid).get();
+  const admin = await db().doc('admins/' + uid).get();
   if (!admin.exists || admin.data()?.role !== 'owner') {
     throw new HttpsError('permission-denied', 'هذه العملية متاحة لمالك المنصة فقط.');
   }
@@ -42,7 +42,7 @@ function millis(value: unknown, field: string): Timestamp | null {
 
 async function audit(actor: string, action: string, targetType: string, targetId: string,
   before: Record<string, unknown>, after: Record<string, unknown>) {
-  await db.collection('adminAuditLogs').add({
+  await db().collection('adminAuditLogs').add({
     actorUid: actor, action, targetType, targetId,
     before, after, createdAt: FieldValue.serverTimestamp(),
   });
@@ -51,7 +51,7 @@ async function audit(actor: string, action: string, targetType: string, targetId
 export const adminUpdateShop = onCall({ region: REGION }, async (request) => {
   const actor = await requirePlatformOwner(request);
   const shopId = text(request.data?.shopId, 'shopId', 100);
-  const shopRef = db.doc('shops/' + shopId);
+  const shopRef = db().doc('shops/' + shopId);
   const allowed: Record<string, unknown> = {};
   const input = request.data ?? {};
   if (input.name !== undefined) allowed.name = text(input.name, 'اسم المحل', 80);
@@ -112,8 +112,8 @@ export const adminSetAccountStatus = onCall({ region: REGION }, async (request) 
   const suspended = request.data?.suspended;
   if (typeof suspended !== 'boolean') throw new HttpsError('invalid-argument', 'حالة التعليق غير صالحة.');
   if (targetUid === actor) throw new HttpsError('failed-precondition', 'لا يمكنك تعليق حساب المالك الذي تستخدمه.');
-  const profileRef = db.doc('profiles/' + targetUid);
-  const adminRef = db.doc('admins/' + targetUid);
+  const profileRef = db().doc('profiles/' + targetUid);
+  const adminRef = db().doc('admins/' + targetUid);
   const [profile, admin] = await Promise.all([profileRef.get(), adminRef.get()]);
   if (!profile.exists) throw new HttpsError('not-found', 'ملف الحساب غير موجود.');
   if (admin.exists) throw new HttpsError('failed-precondition', 'لا يمكن تعليق حساب إداري من لوحة المنصة.');
@@ -155,7 +155,7 @@ export const adminUpdateSubscription = onCall({ region: REGION }, async (request
   if (status === 'trial' && !trialEndsAt) {
     throw new HttpsError('invalid-argument', 'حدد تاريخ نهاية الفترة التجريبية.');
   }
-  const shopRef = db.doc('shops/' + shopId);
+  const shopRef = db().doc('shops/' + shopId);
   let before: Record<string, unknown> = {};
   const after = {
     subscriptionStatus: status,
@@ -191,7 +191,7 @@ export const adminTransitionReservation = onCall({ region: REGION }, async (requ
   if (!['called', 'serving', 'completed', 'cancelled', 'skipped'].includes(nextStatus)) {
     throw new HttpsError('invalid-argument', 'حالة الحجز غير مدعومة.');
   }
-  const shopRef = db.doc('shops/' + shopId);
+  const shopRef = db().doc('shops/' + shopId);
   const reservationRef = shopRef.collection('reservations').doc(reservationId);
   const metaRef = shopRef.collection('meta').doc('queue');
   const publicQueueRef = shopRef.collection('publicQueue').doc(reservationId);
@@ -211,7 +211,7 @@ export const adminTransitionReservation = onCall({ region: REGION }, async (requ
     if (customerId !== null && (typeof customerId !== 'string' || !customerId)) {
       throw new HttpsError('failed-precondition', 'مرجع الزبون غير صالح.');
     }
-    const activeRef = typeof customerId === 'string' ? db.doc('activeReservations/' + customerId) : null;
+    const activeRef = typeof customerId === 'string' ? db().doc('activeReservations/' + customerId) : null;
     const active = terminal && activeRef ? await tx.get(activeRef) : null;
     const queueNumber = data.queueNumber;
     if (typeof queueNumber !== 'number' || !Number.isSafeInteger(queueNumber) || queueNumber < 1) {
