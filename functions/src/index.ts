@@ -38,26 +38,6 @@ function queueInteger(value: unknown, min: number, max: number): number {
   return value;
 }
 
-function assertSubscriptionActive(shopData: Record<string, unknown>): void {
-  const status = shopData.subscriptionStatus;
-  if (status === undefined || status === null || status === '') return;
-  if (status === 'expired' || status === 'cancelled') {
-    throw new HttpsError('failed-precondition', 'انتهى اشتراك هذا المحل أو تم إلغاؤه. حدّث الاشتراك قبل استقبال حجوزات جديدة.');
-  }
-  if (status === 'trial') {
-    const end = shopData.trialEndsAt;
-    if (!(end instanceof Timestamp) || end.toMillis() <= Date.now()) {
-      throw new HttpsError('failed-precondition', 'انتهت الفترة التجريبية لهذا المحل. يجب تفعيل اشتراك جديد.');
-    }
-  }
-  if (status === 'active' && shopData.plan !== 'free') {
-    const end = shopData.subscriptionEndsAt;
-    if (!(end instanceof Timestamp) || end.toMillis() <= Date.now()) {
-      throw new HttpsError('failed-precondition', 'انتهت صلاحية الاشتراك. حدّث تاريخ الانتهاء قبل استقبال حجوزات جديدة.');
-    }
-  }
-}
-
 function readQueueState(
   shopData: Record<string, unknown>,
   metaData: Record<string, unknown>,
@@ -231,7 +211,6 @@ export const createReservation = onCall({ region: REGION }, async (request) => {
     if (!shop.exists || shop.data()?.status !== 'open') {
       throw new HttpsError('failed-precondition', 'المحل مغلق ولا يستقبل الحجوزات حالياً.');
     }
-    assertSubscriptionActive(shop.data() ?? {});
     if (active.exists) throw new HttpsError('already-exists', 'لديك حجز نشط بالفعل في هذا المحل.');
     const queue = readQueueState(shop.data() ?? {}, meta.data() ?? {});
     const { activeCount, sequence, queueCapacity, averageServiceMinutes } = queue;
@@ -292,7 +271,6 @@ export const createWalkInReservation = onCall({ region: REGION }, async (request
       throw new HttpsError('permission-denied', 'هذه العملية متاحة لطاقم المحل فقط.');
     }
     if (!shop.exists || shop.data()?.status !== 'open') throw new HttpsError('failed-precondition', 'افتح المحل قبل إضافة زبون للطابور.');
-    assertSubscriptionActive(shop.data() ?? {});
     const queue = readQueueState(shop.data() ?? {}, meta.data() ?? {});
     const { activeCount, sequence, queueCapacity, averageServiceMinutes } = queue;
     if (activeCount >= queueCapacity) throw new HttpsError('resource-exhausted', 'وصل الطابور إلى الحد الأقصى.');

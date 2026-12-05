@@ -93,6 +93,7 @@ test('platform owner actions are protected and preserve queue invariants', async
     }, owner.idToken);
     assert.equal((await db.doc('shops/' + shopId).get()).data().subscriptionStatus, 'trial');
     await call('adminUpdateSubscription', { shopId, plan: 'monthly', status: 'expired' }, owner.idToken);
+    await call('adminUpdateShop', { shopId, status: 'open' }, owner.idToken);
     await rejects('createWalkInReservation', {
       shopId, customerName: 'Blocked Guest', customerPhone: '',
     }, barber.idToken, 'FAILED_PRECONDITION');
