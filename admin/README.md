@@ -41,3 +41,8 @@ Each manual sync loads at most 1,000 profiles, 500 shops, and 500 reservation do
 ## Hosting
 
 The live dashboard is hosted at `https://barberly-1f089.web.app`. Changes are built and validated by **BARBERLY Admin Dashboard CI**. Live Hosting deployment is a separate protected workflow and must not be triggered as part of a preview or pull-request validation.
+
+
+## CI cost controls
+
+Pull requests and normal pushes validate Dart formatting, static analysis, and Flutter tests without building APK artifacts. APK packaging and signature checks are reserved for a deliberate manual run of the Flutter CI workflow after the Firebase Android repository variables and release-signing secrets are available. This avoids repeated full Android builds during dashboard and rules reviews.
