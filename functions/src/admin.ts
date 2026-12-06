@@ -1,4 +1,3 @@
-import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { canTransitionReservation, isTerminalReservationStatus, activeReservationMatches } from './queue';
@@ -116,26 +115,19 @@ export const adminSetAccountStatus = onCall({ region: REGION }, async (request) 
   const adminRef = db().doc('admins/' + targetUid);
   const [profile, admin] = await Promise.all([profileRef.get(), adminRef.get()]);
   if (!profile.exists) throw new HttpsError('not-found', 'ملف الحساب غير موجود.');
-  if (admin.exists) throw new HttpsError('failed-precondition', 'لا يمكن تعليق حساب إداري من لوحة المنصة.');
-  let authUser;
-  try { authUser = await getAuth().getUser(targetUid); }
-  catch { throw new HttpsError('not-found', 'حساب المصادقة غير موجود.'); }
-  const previousDisabled = authUser.disabled;
-  try {
-    await getAuth().updateUser(targetUid, { disabled: suspended });
-    await profileRef.set({
-      platformStatus: suspended ? 'suspended' : 'active',
-      suspendedAt: suspended ? FieldValue.serverTimestamp() : FieldValue.delete(),
-      suspendedBy: suspended ? actor : FieldValue.delete(),
-      updatedAt: FieldValue.serverTimestamp(),
-    }, { merge: true });
-    await audit(actor, suspended ? 'account.suspend' : 'account.reactivate', 'profile', targetUid,
-      { platformStatus: profile.data()?.platformStatus ?? 'active', authDisabled: previousDisabled },
-      { platformStatus: suspended ? 'suspended' : 'active', authDisabled: suspended });
-  } catch (error) {
-    await getAuth().updateUser(targetUid, { disabled: previousDisabled }).catch(() => undefined);
-    throw new HttpsError('internal', 'تعذر حفظ تغيير حالة الحساب؛ تمت محاولة إعادة حالة تسجيل الدخول السابقة.');
+  if (admin.exists || !['barber', 'customer'].includes(String(profile.data()?.role))) {
+    throw new HttpsError('failed-precondition', 'هذا الحساب الإداري أو نوعه غير قابل للتعليق من لوحة المنصة.');
   }
+  await profileRef.set({
+    platformStatus: suspended ? 'suspended' : 'active',
+    suspendedAt: suspended ? FieldValue.serverTimestamp() : FieldValue.delete(),
+    suspendedBy: suspended ? actor : FieldValue.delete(),
+    updatedAt: FieldValue.serverTimestamp(),
+    updatedBy: actor,
+  }, { merge: true });
+  await audit(actor, suspended ? 'account.suspend' : 'account.reactivate', 'profile', targetUid,
+    { platformStatus: profile.data()?.platformStatus ?? 'active' },
+    { platformStatus: suspended ? 'suspended' : 'active' });
   return { success: true, suspended };
 });
 

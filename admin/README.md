@@ -4,40 +4,42 @@ Arabic RTL owner console connected to the existing Firebase project `barberly-1f
 
 ## Current dashboard scope
 
-- Verified Firebase Email/Password owner sign-in and password-reset / email-verification flows.
-- Owner authorization requires a manually provisioned `admins/{uid}` document with `role: "owner"`.
-- Platform overview for profiles, shops, and recent reservation activity.
-- Search, status/role filtering, record detail inspection, and CSV exports for accounts, shops, reservations, and reports.
-- Operational reports for account roles, shop states, reservation states, cancellation/no-show rates, and shop cities.
-- Subscription/trial visibility and owner-managed plan/status/end dates through trusted Cloud Functions.
-- Owner actions for shop profile/status, account profile and suspension/reactivation, and reservation status transitions.
-- A protected administrative audit log with the latest 100 recorded changes.
-- Release-channel links for Barber and Customer apps.
-- System status and explicit data-read limits.
+- Verified Firebase Email/Password owner sign-in; the owner must have `admins/{uid}` with `role: "owner"`.
+- Platform overview for profiles, shops, and recent reservation activity, with explicit read limits.
+- Search, status/role filtering, record detail inspection, and CSV exports.
+- Account profile edits and in-platform suspension/reactivation.
+- Shop profile edits, open/close/suspend controls, and subscription/trial plan and date management.
+- Owner-authored, append-only audit entries in `adminAuditLogs`.
+- Reservation inspection. Direct owner transitions remain unavailable because they must update several queue documents atomically.
+- Release links and system status.
 
-## Firebase connection
+## Free-plan security model
 
-The registered Firebase Web app is **BARBERLY Admin Dashboard**. Its public web configuration is prefilled as safe defaults in `src/firebase.js`. These Firebase web config values are not service-account credentials. Never put service-account JSON, private keys, or signing credentials in this directory.
+Administrative edits use Firestore write batches from the dashboard. Firestore rules require a verified owner identity and a provisioned owner document, validate the allowed fields, block owner self-suspension, and deny audit-record updates/deletes.
 
-## Setup
+A suspended account can still read its own `profiles/{uid}` document so both Android apps can show the suspension notice. It loses access to shop membership, invitations, queue and reservation operations. Suspension changes `platformStatus` inside BARBERLY only; it does not disable Firebase Authentication.
 
-1. In Firebase Authentication, enable Email/Password.
-2. Create the owner account and verify its email.
+Audit entries are client-originated owner records. They are append-only from the client, but are not cryptographically server-attested and must not be described as tamper-proof server logs.
+
+## Deliberate limitations
+
+- Hard deletion, changing owner privileges, and disabling Firebase Authentication are not available.
+- Direct reservation status transitions are not available from the free dashboard. Use the Barber app so reservation state, queue counters, public queue, and active-reservation references remain consistent.
+- New shop creation continues through the Barber app's existing atomic setup flow.
+- APK publishing and Firebase Authentication user administration are not part of the dashboard.
+- Cloud Functions are not required for the supported dashboard write actions.
+
+## Firebase connection and local build
+
+The registered Firebase Web app is BARBERLY Admin Dashboard. Public web configuration defaults are in `src/firebase.js`; these are not service-account credentials. Never place service-account JSON, private keys, or signing credentials in this directory.
+
+1. Enable Email/Password in Firebase Authentication.
+2. Create and verify the owner account.
 3. In Firestore Console create `admins/{UID}` with `{ "role": "owner" }`.
-4. From this directory run `npm install`, then `npm run dev`. Use `npm run build` for production output.
+4. Run `npm install` and `npm run dev` from this directory. Use `npm run build` for production output.
 
-## Security boundary
+Each dashboard sync loads at most 1,000 profiles, 500 shops, and 500 reservation documents. Reports and exports describe only those loaded records. The reservation view depends on the existing collection-group `createdAt` index.
 
-Firestore rules continue to deny browser-side administrative writes. The dashboard sends privileged actions only to regional Cloud Functions, which independently require a verified email and an `admins/{uid}` document with `role: "owner"`. The backend validates each field, protects queue counters and active-reservation references during terminal transitions, and records changes in `adminAuditLogs`.
+## Production deployment
 
-Supported owner actions are limited to profile edits and account suspension/reactivation, shop profile/status changes, subscription plan/status/date changes, reservation status transitions, and viewing the latest 100 audit records. Hard deletion, changing owner privileges, and publishing APK releases are intentionally excluded.
-
-Never place service-account credentials in browser code or weaken tenant rules to make UI buttons appear functional. Cloud Functions and Hosting are deployed only through the protected workflows after successful validation and an explicit deployment marker or manual confirmation.
-
-## Data limits
-
-Each manual sync loads at most 1,000 profiles, 500 shops, and 500 reservation documents across shop subcollections. Reports and exports describe only the loaded records. They are not lifetime totals when a collection exceeds its limit. The reservation view depends on the existing collection-group `createdAt` index.
-
-## Hosting
-
-The live dashboard is hosted at `https://barberly-1f089.web.app`. Changes are built and validated by **BARBERLY Admin Dashboard CI**. Live Hosting deployment is a separate protected workflow and must not be triggered as part of a preview or pull-request validation.
+The live dashboard is `https://barberly-1f089.web.app`. This branch is code-only: validate Firestore rules and dashboard build in CI before any production release. Deploy the matching Firestore rules and Hosting bundle only after separate explicit approval.

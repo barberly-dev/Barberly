@@ -8,10 +8,14 @@ initializeApp();
 const db = getFirestore();
 const REGION = 'europe-west1';
 
-function uidOf(request: { auth?: { uid: string; token?: { email_verified?: boolean } } | null }): string {
+async function uidOf(request: { auth?: { uid: string; token?: { email_verified?: boolean } } | null }): Promise<string> {
   if (!request.auth?.uid) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول أولاً.');
   if (request.auth.token?.email_verified !== true) {
     throw new HttpsError('permission-denied', 'أكد بريدك الإلكتروني قبل استعمال خدمات BARBERLY.');
+  }
+  const profile = await db.doc('profiles/' + request.auth.uid).get();
+  if (profile.data()?.platformStatus === 'suspended') {
+    throw new HttpsError('permission-denied', 'تم تعليق حسابك داخل BARBERLY. تواصل مع إدارة المنصة.');
   }
   return request.auth.uid;
 }
@@ -77,7 +81,7 @@ function readQueueState(
 }
 
 export const createShop = onCall({ region: REGION }, async (request) => {
-  const uid = uidOf(request);
+  const uid = await uidOf(request);
   const name = requiredText(request.data?.name, 'اسم المحل', 80);
   const city = requiredText(request.data?.city, 'المدينة', 80);
   const phone = typeof request.data?.phone === 'string' ? request.data.phone.trim().slice(0, 24) : '';
@@ -128,7 +132,7 @@ export const createShop = onCall({ region: REGION }, async (request) => {
 });
 
 export const createInvitation = onCall({ region: REGION }, async (request) => {
-  const uid = uidOf(request);
+  const uid = await uidOf(request);
   const shopId = requiredText(request.data?.shopId, 'shopId', 100);
   const shopRef = db.doc('shops/' + shopId);
   const memberRef = shopRef.collection('members').doc(uid);
@@ -158,7 +162,7 @@ export const createInvitation = onCall({ region: REGION }, async (request) => {
 });
 
 export const joinShop = onCall({ region: REGION }, async (request) => {
-  const uid = uidOf(request);
+  const uid = await uidOf(request);
   const token = requiredText(request.data?.token, 'رمز الدعوة', 128);
   const profileRef = db.doc('profiles/' + uid);
   const tokenHash = createHash('sha256').update(token).digest('hex');
@@ -201,7 +205,7 @@ export const joinShop = onCall({ region: REGION }, async (request) => {
 });
 
 export const createReservation = onCall({ region: REGION }, async (request) => {
-  const uid = uidOf(request);
+  const uid = await uidOf(request);
   const shopId = requiredText(request.data?.shopId, 'shopId', 100);
   const profileRef = db.doc('profiles/' + uid);
   const shopRef = db.doc('shops/' + shopId);
@@ -274,7 +278,7 @@ export const createReservation = onCall({ region: REGION }, async (request) => {
 });
 
 export const createWalkInReservation = onCall({ region: REGION }, async (request) => {
-  const uid = uidOf(request);
+  const uid = await uidOf(request);
   const shopId = requiredText(request.data?.shopId, 'shopId', 100);
   const customerName = requiredText(request.data?.customerName, 'اسم الزبون', 80);
   const customerPhone = typeof request.data?.customerPhone === 'string' ? request.data.customerPhone.trim().slice(0, 24) : '';
@@ -320,7 +324,7 @@ export const createWalkInReservation = onCall({ region: REGION }, async (request
 });
 
 export const transitionReservation = onCall({ region: REGION }, async (request) => {
-  const uid = uidOf(request);
+  const uid = await uidOf(request);
   const shopId = requiredText(request.data?.shopId, 'shopId', 100);
   const reservationId = requiredText(request.data?.reservationId, 'reservationId', 120);
   const nextStatus = requiredText(request.data?.status, 'status', 24);
@@ -410,7 +414,7 @@ export const transitionReservation = onCall({ region: REGION }, async (request) 
 });
 
 export const setShopStatus = onCall({ region: REGION }, async (request) => {
-  const uid = uidOf(request);
+  const uid = await uidOf(request);
   const shopId = requiredText(request.data?.shopId, 'shopId', 100);
   const status = requiredText(request.data?.status, 'status', 20);
   if (!['open', 'closed'].includes(status)) throw new HttpsError('invalid-argument', 'حالة المحل غير صحيحة.');
