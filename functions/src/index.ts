@@ -13,7 +13,7 @@ async function uidOf(request: { auth?: { uid: string; token?: { email_verified?:
   if (request.auth.token?.email_verified !== true) {
     throw new HttpsError('permission-denied', 'أكد بريدك الإلكتروني قبل استعمال خدمات BARBERLY.');
   }
-  const profile = await db().doc('profiles/' + request.auth.uid).get();
+  const profile = await db.doc('profiles/' + request.auth.uid).get();
   if (profile.data()?.platformStatus === 'suspended') {
     throw new HttpsError('permission-denied', 'تم تعليق حسابك داخل BARBERLY. تواصل مع إدارة المنصة.');
   }
