@@ -276,3 +276,42 @@ export const adminUpdateAccountProfile = onCall({ region: REGION }, async (reque
   await audit(actor, 'account.profile.update', 'profile', uid, before, { displayName, phoneNumber });
   return { success: true };
 });
+
+
+function jsonSafe(value: unknown): unknown {
+  if (value instanceof Timestamp) return value.toMillis();
+  if (Array.isArray(value)) return value.map(jsonSafe);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+      .map(([key, child]) => [key, jsonSafe(child)]));
+  }
+  return value;
+}
+
+export const adminListAuditLogs = onCall({ region: REGION }, async (request) => {
+  await requirePlatformOwner(request);
+  const requestedLimit = request.data?.limit;
+  const take = requestedLimit === undefined ? 100 : requestedLimit;
+  if (typeof take !== 'number' || !Number.isSafeInteger(take) || take < 1 || take > 100) {
+    throw new HttpsError('invalid-argument', 'عدد سجلات التدقيق يجب أن يكون بين 1 و100.');
+  }
+  const snapshot = await db().collection('adminAuditLogs')
+    .orderBy('createdAt', 'desc')
+    .limit(take)
+    .get();
+  return {
+    logs: snapshot.docs.map((entry) => {
+      const data = entry.data();
+      return {
+        id: entry.id,
+        actorUid: String(data.actorUid ?? ''),
+        action: String(data.action ?? ''),
+        targetType: String(data.targetType ?? ''),
+        targetId: String(data.targetId ?? ''),
+        createdAtMillis: data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : null,
+        before: jsonSafe(data.before ?? {}),
+        after: jsonSafe(data.after ?? {}),
+      };
+    }),
+  };
+});

@@ -8,7 +8,7 @@ import { httpsCallable } from 'firebase/functions';
 const pages = [
  ['home','نظرة عامة',LayoutDashboard],['shops','المحلات',Store],['users','الحسابات',Users],
  ['reservations','الحجوزات',CalendarDays],['subscriptions','الاشتراكات',CreditCard],
- ['reports','التقارير',BarChart3],['updates','التحديثات',RefreshCw],['system','حالة النظام',Database],
+ ['reports','التقارير',BarChart3],['audit','سجل العمليات',FileText],['updates','التحديثات',RefreshCw],['system','حالة النظام',Database],
 ];
 const fmtDate = v => { if(!v)return '—'; const d=typeof v.toDate==='function'?v.toDate():new Date(v); return Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat('ar-DZ',{dateStyle:'medium',timeStyle:'short'}).format(d); };
 const dateValue = v => { if(!v)return 0; const d=typeof v.toDate==='function'?v.toDate():new Date(v); return Number.isNaN(d.getTime())?0:d.getTime(); };
@@ -33,6 +33,7 @@ export default function App(){
  const resendInProgress=useRef(false);
  const [page,setPage]=useState('home'),[mobile,setMobile]=useState(false),[loading,setLoading]=useState(false);
  const [data,setData]=useState({profiles:[],shops:[],reservations:[]}),[synced,setSynced]=useState(null),[detail,setDetail]=useState(null),[mutationBusy,setMutationBusy]=useState(false);
+ const [auditLogs,setAuditLogs]=useState([]),[auditLoading,setAuditLoading]=useState(false);
  useEffect(()=>{
   if(!auth){setChecking(false);return;}
   return onAuthStateChanged(auth,async u=>{
@@ -91,6 +92,16 @@ export default function App(){
   catch(e){setError(e.message||'تعذر تنفيذ العملية الإدارية.');}
   finally{setMutationBusy(false);}
  };
+ const refreshAuditLogs=async()=>{
+  if(!callableFunctions)return;
+  setAuditLoading(true);setError('');
+  try{
+   const response=await httpsCallable(callableFunctions,'adminListAuditLogs')({limit:100});
+   setAuditLogs(response.data?.logs||[]);
+  }catch(e){setError('تعذر تحميل سجل العمليات: '+(e.message||'خطأ غير معروف'));}
+  finally{setAuditLoading(false);}
+ };
+ useEffect(()=>{if(allowed&&page==='audit')refreshAuditLogs();},[allowed,page]);
  const stats=useMemo(()=>({
   users:data.profiles.length,barbers:data.profiles.filter(x=>x.role==='barber').length,customers:data.profiles.filter(x=>x.role==='customer').length,
   shops:data.shops.length,open:data.shops.filter(x=>x.status==='open').length,
@@ -137,6 +148,7 @@ export default function App(){
     {page==='reservations'&&<><div className="page-title"><div><small>مركز المتابعة</small><h1>الحجوزات والطوابير</h1><p>بحث حسب الزبون أو المحل أو رقم الدور والحالة.</p></div><button className="export" onClick={()=>downloadCsv('barberly-reservations.csv',['رقم الدور','الزبون','الهاتف','المحل','الحالة','المصدر','وقت الحجز'],data.reservations.map(r=>[r.queueNumber,r.customerName,r.customerPhone,r.shopId,label(r.status),r.source,fmtDate(r.createdAt)]))}><Download size={16}/> تصدير CSV</button></div><Reservations rows={data.reservations} shops={data.shops} searchable onSelect={setDetail}/></>}
     {page==='subscriptions'&&<Subscriptions shops={data.shops} onSelect={setDetail}/>}
     {page==='reports'&&<Reports data={data} stats={stats}/>}
+    {page==='audit'&&<AuditLogs rows={auditLogs} loading={auditLoading} onRefresh={refreshAuditLogs}/>}
     {page==='updates'&&<><div className="page-title"><div><small>قناة الإصدارات</small><h1>تحديثات التطبيقات</h1><p>الوصول إلى الإصدارات المنشورة لكل تطبيق.</p></div></div><div className="update-cards"><a href="https://github.com/barberly-dev/BARBERLY-Updates/releases" target="_blank" rel="noreferrer"><Scissors/><b>تطبيق الحلاق</b><span>فتح قناة الإصدارات <ExternalLink size={15}/></span></a><a href="https://github.com/barberly-dev/BARBERLY-Updates/releases" target="_blank" rel="noreferrer"><Users/><b>تطبيق الزبون</b><span>فتح قناة الإصدارات <ExternalLink size={15}/></span></a></div><div className="note"><ShieldCheck/><p>تعرض هذه الصفحة قناة الإصدارات. نشر إصدار جديد يتم عبر مسار GitHub Actions المعتمد، ولا تنشر اللوحة ملفات APK مباشرة.</p></div></>}
     {page==='system'&&<><div className="page-title"><div><small>المراقبة التقنية</small><h1>حالة النظام والاتصال</h1><p>معلومات الاتصال ومصدر البيانات وآخر مزامنة.</p></div></div><div className="system-grid"><Info icon={ShieldCheck} title="مصادقة المالك" value="متحقق" note="البريد مؤكد وسجل admins/{UID} يحمل role = owner"/><Info icon={Database} title="قاعدة البيانات" value="Firestore" note="المشروع الحالي barberly-1f089 · europe-west1"/><Info icon={Clock3} title="آخر مزامنة" value={synced?fmtDate(synced):'لم تتم'} note="المزامنة يدوية عبر زر التحديث"/><Info icon={FileText} title="حدود القراءة" value="1000 / 500 / 500" note="حسابات / محلات / حجوزات في كل مزامنة"/></div><div className="note"><ShieldCheck/><p>تُنفّذ عمليات المالك الحساسة عبر Cloud Functions بعد التحقق من البريد المؤكد وسجل المالك، مع سجل تدقيق لكل تغيير. لا توجد صلاحية كتابة عامة في المتصفح.</p></div></>}
     <footer>BARBERLY · لوحة الإدارة المركزية <span>لوحة المالك · 2.0.0</span></footer>
@@ -171,6 +183,22 @@ function Reports({data,stats}){
  return <><div className="page-title"><div><small>التحليل والإحصاءات</small><h1>تقارير المنصة</h1><p>ملخص مبني على السجلات المحملة فقط وليس إجمالي العمر التشغيلي.</p></div><button className="export" onClick={()=>downloadCsv('barberly-report.csv',['المؤشر','القيمة'],[['الحسابات',stats.users],['الحلاقون',stats.barbers],['الزبائن',stats.customers],['المحلات',stats.shops],['المحلات المفتوحة',stats.open],['الحجوزات النشطة',stats.active],['المكتملة',stats.completed],['الملغاة أو الغياب',stats.cancelled]])}><Download size={16}/> تصدير التقرير</button></div>
  <div className="stats"><Metric icon={Users} title="الحسابات" value={stats.users} note="ضمن آخر 1000 ملف"/><Metric icon={Store} title="المحلات" value={stats.shops} note="ضمن آخر 500 محل"/><Metric icon={Activity} title="نسبة إكمال الحجوزات" value={(data.reservations.length?Math.round(stats.completed/data.reservations.length*100):0)+'%'} note="من أحدث 500 حجز"/><Metric icon={CalendarDays} title="نسبة الإلغاء والغياب" value={(data.reservations.length?Math.round(stats.cancelled/data.reservations.length*100):0)+'%'} note="من أحدث 500 حجز"/></div>
  <div className="grid-two"><div className="panel"><h3>الحجوزات حسب الحالة</h3>{byStatus.map(x=><Bar key={x.name} label={x.name} value={x.value} total={Math.max(data.reservations.length,1)}/>)}</div><div className="panel"><h3>المحلات حسب المدينة</h3>{byCity.length?byCity.map(([city,n])=><Bar key={city} label={city} value={n} total={Math.max(stats.shops,1)}/>):<div className="empty">لا توجد بيانات مدن.</div>}</div></div>
+ </>;
+}
+function AuditLogs({rows,loading,onRefresh}){
+ const actionNames={
+  'shop.update':'تعديل بيانات محل',
+  'account.suspend':'تعليق حساب',
+  'account.reactivate':'إعادة تفعيل حساب',
+  'subscription.update':'تعديل اشتراك',
+  'reservation.transition':'تغيير حالة حجز',
+  'account.profile.update':'تعديل بيانات حساب'
+ };
+ return <>
+  <div className="page-title"><div><small>الأمان والمساءلة</small><h1>سجل العمليات الإدارية</h1><p>آخر التغييرات التي نفذها مالك المنصة عبر الوظائف الخادمية الموثوقة.</p></div><div className="title-actions"><b>{rows.length} سجل محمّل</b><button className="export" disabled={loading} onClick={onRefresh}><RefreshCw size={15}/> {loading?'جارٍ التحديث…':'تحديث السجل'}</button></div></div>
+  <div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>الإجراء</th><th>نوع السجل</th><th>معرّف الهدف</th><th>المنفّذ</th><th>التفاصيل</th></tr></thead><tbody>
+   {rows.map(row=><tr key={row.id}><td>{row.createdAtMillis?fmtDate(new Date(row.createdAtMillis)):'—'}</td><td>{actionNames[row.action]||row.action||'—'}</td><td>{row.targetType||'—'}</td><td>{row.targetId||'—'}</td><td>{row.actorUid||'—'}</td><td><details><summary>قبل / بعد</summary><pre className="audit-json">{JSON.stringify({before:row.before,after:row.after},null,2)}</pre></details></td></tr>)}
+  </tbody></table>{loading&&!rows.length?<div className="empty">جارٍ تحميل سجل العمليات…</div>:!rows.length?<div className="empty">لا توجد عمليات إدارية مسجلة بعد.</div>:null}</div>
  </>;
 }
 function Detail({item,onClose,onAction,busy}){

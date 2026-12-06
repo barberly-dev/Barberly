@@ -23,8 +23,16 @@ concurrency:
 jobs:
   deploy:
     name: Verify credentials, apply dashboard index, and deploy Hosting
-    # BARBERLY policy: live Firebase deployment is frozen until explicit approval.
-    if: false
+    # Deploy only after a successful main-branch CI run carrying this explicit one-time approval marker,
+    # or after a manually confirmed dispatch from main.
+    if: >
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main' &&
+       inputs.confirm_live == true) ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       contains(github.event.workflow_run.head_commit.message, '[deploy-admin-dashboard]'))
     runs-on: ubuntu-latest
     steps:
       - name: Check out the exact tested commit

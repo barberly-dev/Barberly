@@ -123,6 +123,11 @@ test('platform owner actions are protected and preserve queue invariants', async
     assert.equal((await auth.getUser(barber.uid)).disabled, false);
     const logs = await db.collection('adminAuditLogs').where('actorUid', '==', owner.uid).get();
     assert.ok(logs.size >= 4);
+    const auditPage = await call('adminListAuditLogs', { limit: 20 }, owner.idToken);
+    assert.ok(Array.isArray(auditPage.logs));
+    assert.ok(auditPage.logs.some((entry) => entry.actorUid === owner.uid));
+    await rejects('adminListAuditLogs', { limit: 20 }, outsider.idToken, 'PERMISSION_DENIED');
+    await rejects('adminListAuditLogs', { limit: 101 }, owner.idToken, 'INVALID_ARGUMENT');
   } finally {
     await Promise.all(created.map((uid) => auth.deleteUser(uid).catch(() => undefined)));
     await app.delete();
