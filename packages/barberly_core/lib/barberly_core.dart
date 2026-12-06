@@ -477,6 +477,9 @@ class _ProfileGate extends StatelessWidget {
           }
           if (!snapshot.hasData) return const _LoadingPage();
           final data = snapshot.data!.data() ?? <String, dynamic>{};
+          if (data['platformStatus'] == 'suspended') {
+            return _AccountSuspendedPage();
+          }
           if (snapshot.data!.exists && data['role'] != role) {
             return _RoleMismatchPage();
           }
@@ -494,6 +497,42 @@ class _ProfileGate extends StatelessWidget {
           }
           return child;
         },
+      );
+}
+
+class _AccountSuspendedPage extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.lock_outline, size: 64, color: _gold),
+                    const SizedBox(height: 20),
+                    const Text('الحساب معلّق داخل BARBERLY',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'تم إيقاف استخدام هذا الحساب للمنصة. يمكنك التواصل مع إدارة BARBERLY للمراجعة. تسجيل الدخول إلى Firebase لم يتم تعطيله.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(height: 1.6, color: _muted)),
+                    const SizedBox(height: 24),
+                    FilledButton.icon(
+                      onPressed: () => FirebaseAuth.instance.signOut(),
+                      icon: const Icon(Icons.logout),
+                      label: const Text('تسجيل الخروج')),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       );
 }
 

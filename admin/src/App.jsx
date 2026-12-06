@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { Activity, CalendarDays, ChevronLeft, ExternalLink, LayoutDashboard, LogOut, Menu, RefreshCw, Scissors, Search, ShieldCheck, Store, Users, X, AlertCircle, Download, CreditCard, BarChart3, Eye, Clock3, Database, FileText } from 'lucide-react';
-import { auth, db, callableFunctions, configured } from './firebase';
-import { httpsCallable } from 'firebase/functions';
+import { auth, db, configured } from './firebase';
+import { runSparkAdminAction } from './sparkAdmin';
 
 const pages = [
  ['home','نظرة عامة',LayoutDashboard],['shops','المحلات',Store],['users','الحسابات',Users],
@@ -86,18 +86,18 @@ export default function App(){
  };
  useEffect(()=>{if(allowed)refresh();},[allowed]);
  const runAdminAction=async(name,payload)=>{
-  if(!callableFunctions){setError('خدمات الإدارة غير مهيأة.');return;}
+  if(!user?.uid)return;
   setMutationBusy(true);setError('');
-  try{await httpsCallable(callableFunctions,name)(payload);await refresh();setDetail(null);}
+  try{await runSparkAdminAction(db,user.uid,name,payload);await refresh();if(page==='audit')await refreshAuditLogs();setDetail(null);}
   catch(e){setError(e.message||'تعذر تنفيذ العملية الإدارية.');}
   finally{setMutationBusy(false);}
  };
  const refreshAuditLogs=async()=>{
-  if(!callableFunctions)return;
+  if(!db)return;
   setAuditLoading(true);setError('');
   try{
-   const response=await httpsCallable(callableFunctions,'adminListAuditLogs')({limit:100});
-   setAuditLogs(response.data?.logs||[]);
+   const response=await getDocs(query(collection(db,'adminAuditLogs'),orderBy('createdAt','desc'),limit(100)));
+   setAuditLogs(response.docs.map(x=>({id:x.id,...x.data()})));
   }catch(e){setError('تعذر تحميل سجل العمليات: '+(e.message||'خطأ غير معروف'));}
   finally{setAuditLoading(false);}
  };
@@ -150,7 +150,7 @@ export default function App(){
     {page==='reports'&&<Reports data={data} stats={stats}/>}
     {page==='audit'&&<AuditLogs rows={auditLogs} loading={auditLoading} onRefresh={refreshAuditLogs}/>}
     {page==='updates'&&<><div className="page-title"><div><small>قناة الإصدارات</small><h1>تحديثات التطبيقات</h1><p>الوصول إلى الإصدارات المنشورة لكل تطبيق.</p></div></div><div className="update-cards"><a href="https://github.com/barberly-dev/BARBERLY-Updates/releases" target="_blank" rel="noreferrer"><Scissors/><b>تطبيق الحلاق</b><span>فتح قناة الإصدارات <ExternalLink size={15}/></span></a><a href="https://github.com/barberly-dev/BARBERLY-Updates/releases" target="_blank" rel="noreferrer"><Users/><b>تطبيق الزبون</b><span>فتح قناة الإصدارات <ExternalLink size={15}/></span></a></div><div className="note"><ShieldCheck/><p>تعرض هذه الصفحة قناة الإصدارات. نشر إصدار جديد يتم عبر مسار GitHub Actions المعتمد، ولا تنشر اللوحة ملفات APK مباشرة.</p></div></>}
-    {page==='system'&&<><div className="page-title"><div><small>المراقبة التقنية</small><h1>حالة النظام والاتصال</h1><p>معلومات الاتصال ومصدر البيانات وآخر مزامنة.</p></div></div><div className="system-grid"><Info icon={ShieldCheck} title="مصادقة المالك" value="متحقق" note="البريد مؤكد وسجل admins/{UID} يحمل role = owner"/><Info icon={Database} title="قاعدة البيانات" value="Firestore" note="المشروع الحالي barberly-1f089 · europe-west1"/><Info icon={Clock3} title="آخر مزامنة" value={synced?fmtDate(synced):'لم تتم'} note="المزامنة يدوية عبر زر التحديث"/><Info icon={FileText} title="حدود القراءة" value="1000 / 500 / 500" note="حسابات / محلات / حجوزات في كل مزامنة"/></div><div className="note"><ShieldCheck/><p>تُنفّذ عمليات المالك الحساسة عبر Cloud Functions بعد التحقق من البريد المؤكد وسجل المالك، مع سجل تدقيق لكل تغيير. لا توجد صلاحية كتابة عامة في المتصفح.</p></div></>}
+    {page==='system'&&<><div className="page-title"><div><small>المراقبة التقنية</small><h1>حالة النظام والاتصال</h1><p>معلومات الاتصال ومصدر البيانات وآخر مزامنة.</p></div></div><div className="system-grid"><Info icon={ShieldCheck} title="مصادقة المالك" value="متحقق" note="البريد مؤكد وسجل admins/{UID} يحمل role = owner"/><Info icon={Database} title="قاعدة البيانات" value="Firestore" note="المشروع الحالي barberly-1f089 · europe-west1"/><Info icon={Clock3} title="آخر مزامنة" value={synced?fmtDate(synced):'لم تتم'} note="المزامنة يدوية عبر زر التحديث"/><Info icon={FileText} title="حدود القراءة" value="1000 / 500 / 500" note="حسابات / محلات / حجوزات في كل مزامنة"/></div><div className="note"><ShieldCheck/><p>تُنفّذ عمليات المالك عبر Firestore مباشرة بقواعد دقيقة: لا حذف للسجلات الحساسة، ولا تعديل لصلاحية المالك، وكل تغيير يسجل في سجل تدقيق append-only. لا تتطلب Cloud Functions أو خطة مدفوعة.</p></div></>}
     <footer>BARBERLY · لوحة الإدارة المركزية <span>لوحة المالك · 2.0.0</span></footer>
    </section>
   </main>
@@ -195,7 +195,7 @@ function AuditLogs({rows,loading,onRefresh}){
   'account.profile.update':'تعديل بيانات حساب'
  };
  return <>
-  <div className="page-title"><div><small>الأمان والمساءلة</small><h1>سجل العمليات الإدارية</h1><p>آخر التغييرات التي نفذها مالك المنصة عبر الوظائف الخادمية الموثوقة.</p></div><div className="title-actions"><b>{rows.length} سجل محمّل</b><button className="export" disabled={loading} onClick={onRefresh}><RefreshCw size={15}/> {loading?'جارٍ التحديث…':'تحديث السجل'}</button></div></div>
+  <div className="page-title"><div><small>الأمان والمساءلة</small><h1>سجل العمليات الإدارية</h1><p>سجل append-only لعمليات المالك المحفوظة مباشرة في Firestore ضمن الخطة المجانية.</p></div><div className="title-actions"><b>{rows.length} سجل محمّل</b><button className="export" disabled={loading} onClick={onRefresh}><RefreshCw size={15}/> {loading?'جارٍ التحديث…':'تحديث السجل'}</button></div></div>
   <div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>الإجراء</th><th>نوع السجل</th><th>معرّف الهدف</th><th>المنفّذ</th><th>التفاصيل</th></tr></thead><tbody>
    {rows.map(row=><tr key={row.id}><td>{row.createdAtMillis?fmtDate(new Date(row.createdAtMillis)):'—'}</td><td>{actionNames[row.action]||row.action||'—'}</td><td>{row.targetType||'—'}</td><td>{row.targetId||'—'}</td><td>{row.actorUid||'—'}</td><td><details><summary>قبل / بعد</summary><pre className="audit-json">{JSON.stringify({before:row.before,after:row.after},null,2)}</pre></details></td></tr>)}
   </tbody></table>{loading&&!rows.length?<div className="empty">جارٍ تحميل سجل العمليات…</div>:!rows.length?<div className="empty">لا توجد عمليات إدارية مسجلة بعد.</div>:null}</div>
@@ -235,11 +235,11 @@ function Detail({item,onClose,onAction,busy}){
   <section className="detail-panel"><div className="detail-head"><div><small>تفاصيل وإجراءات آمنة</small><h2>{item.kind||'تفاصيل'}</h2></div><button className="icon-btn" onClick={onClose} disabled={busy}><X/></button></div>
    <div className="detail-list">{Object.entries(item).filter(([k])=>k!=='kind').map(([k,v])=><div key={k}><span>{k}</span><b>{k.toLowerCase().includes('date')||k.endsWith('At')||k.toLowerCase().includes('end')?fmtDate(v):display(v)}</b></div>)}</div>
    {(isShop)&&<div className="detail-actions"><b>إدارة المحل</b><button className="export" disabled={busy} onClick={changeShop}>تعديل البيانات</button><button className="export" disabled={busy} onClick={()=>action('adminUpdateShop',{shopId,status:'open'})}>فتح المحل</button><button className="export" disabled={busy} onClick={()=>action('adminUpdateShop',{shopId,status:'closed'})}>إغلاق المحل</button><button className="export" disabled={busy} onClick={()=>action('adminUpdateShop',{shopId,status:'suspended'})}>تعليق المحل</button></div>}
-   {isAccount&&<div className="detail-actions"><b>إدارة الحساب</b><button className="export" disabled={busy} onClick={changeAccount}>تعديل الاسم والهاتف</button><button className="export" disabled={busy} onClick={()=>{if(window.confirm(suspended?'إعادة تفعيل هذا الحساب؟':'تعليق هذا الحساب ومنعه من تسجيل الدخول؟'))action('adminSetAccountStatus',{uid,suspended:!suspended});}}>{suspended?'إعادة تفعيل الحساب':'تعليق الحساب'}</button></div>}
+   {isAccount&&<div className="detail-actions"><b>إدارة الحساب</b><button className="export" disabled={busy} onClick={changeAccount}>تعديل الاسم والهاتف</button><button className="export" disabled={busy} onClick={()=>{if(window.confirm(suspended?'إعادة تفعيل هذا الحساب داخل BARBERLY؟':'تعليق هذا الحساب داخل BARBERLY؟ لن يتم تعطيل تسجيل دخوله إلى Firebase.'))action('adminSetAccountStatus',{uid,suspended:!suspended});}}>{suspended?'إعادة تفعيل الحساب':'تعليق الحساب'}</button></div>}
    {isReservation&&<div className="detail-actions"><b>إدارة الحجز والطابور</b>{['called','serving','completed','cancelled','skipped'].map(status=><button key={status} className="export" disabled={busy||['completed','cancelled','skipped'].includes(item.status)} onClick={()=>{if(window.confirm('تأكيد تغيير حالة الحجز إلى '+label(status)+'؟'))action('adminTransitionReservation',{shopId:item.shopId,reservationId,status});}}>{label(status)}</button>)}</div>}
    {item.kind==='اشتراك محل'&&<div className="detail-actions"><b>إدارة الاشتراك</b><button className="export" disabled={busy} onClick={changeSubscription}>تعديل الخطة والفترة</button></div>}
    {busy&&<p className="detail-foot">جارٍ تنفيذ العملية وتحديث البيانات…</p>}
-   {!busy&&<p className="detail-foot">تُسجل العمليات الإدارية في سجل تدقيق خاص، ولا يمكن تغيير صلاحية المالك من هذه اللوحة.</p>}
+   {!busy&&<p className="detail-foot">تُسجل العمليات في Firestore. تعليق الحساب يوقف استخدام BARBERLY ولا يعطّل تسجيل الدخول إلى Firebase.</p>}
   </section>
  </div>;
 }

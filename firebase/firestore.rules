@@ -20,6 +20,16 @@ service cloud.firestore {
       return /databases/$(database)/documents/profiles/$(uid);
     }
 
+    function adminPath(uid) {
+      return /databases/$(database)/documents/admins/$(uid);
+    }
+
+    function platformActive() {
+      return request.auth != null
+        && (!exists(profilePath(request.auth.uid))
+          || get(profilePath(request.auth.uid)).data.platformStatus != 'suspended');
+    }
+
     function shopPath(shopId) {
       return /databases/$(database)/documents/shops/$(shopId);
     }
@@ -45,7 +55,7 @@ service cloud.firestore {
     }
 
     function isMember(shopId) {
-      return signedIn() && exists(memberPath(shopId, request.auth.uid));
+      return signedIn() && platformActive() && exists(memberPath(shopId, request.auth.uid));
     }
 
     function isStaff(shopId) {
@@ -162,7 +172,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'uid', 'displayName', 'email', 'phoneNumber', 'role', 'createdAt', 'updatedAt'
         ]);
-      allow update: if self(uid)
+      allow update: if (
+        self(uid) && platformActive()
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.role == resource.data.role
         && request.resource.data.email == request.auth.token.email
@@ -177,7 +188,24 @@ service cloud.firestore {
         && (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['shopId', 'shopName'])
           || (!('shopId' in resource.data) && validShopLink(uid))
-        );
+        )
+      ) || (
+        isAdmin() && uid != request.auth.uid && !exists(adminPath(uid))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'phoneNumber', 'platformStatus', 'platformStatusUpdatedAt',
+          'suspendedAt', 'suspendedBy', 'updatedAt'
+        ])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['displayName'])
+          || (request.resource.data.displayName is string && request.resource.data.displayName.size() >= 2))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['phoneNumber'])
+          || (request.resource.data.phoneNumber is string && request.resource.data.phoneNumber.matches('^\\+213[0-9]{9}$')))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['platformStatus'])
+          || request.resource.data.platformStatus in ['active', 'suspended'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['platformStatusUpdatedAt'])
+          || request.resource.data.platformStatusUpdatedAt == request.time)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['updatedAt'])
+          || request.resource.data.updatedAt == request.time)
+      );
       allow delete: if false;
     }
 
@@ -195,7 +223,8 @@ service cloud.firestore {
         && getAfter(profilePath(request.auth.uid)).data.shopId == shopId
         && getAfter(metaPath(shopId)).data.sequence == 0
         && getAfter(metaPath(shopId)).data.activeCount == 0;
-      allow update: if isStaff(shopId)
+      allow update: if (
+        isStaff(shopId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status', 'averageServiceMinutes', 'updatedAt', 'updatedBy'
         ])
@@ -205,7 +234,37 @@ service cloud.firestore {
           || (request.resource.data.averageServiceMinutes is int
             && request.resource.data.averageServiceMinutes >= 5
             && request.resource.data.averageServiceMinutes <= 120))
-        && request.resource.data.updatedBy == request.auth.uid;
+        && request.resource.data.updatedBy == request.auth.uid
+      ) || (
+        isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'city', 'phone', 'status', 'averageServiceMinutes', 'updatedAt', 'updatedBy'
+        ])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name'])
+          || (request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 80))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['city'])
+          || (request.resource.data.city is string && request.resource.data.city.size() <= 80))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['phone'])
+          || (request.resource.data.phone is string && request.resource.data.phone.size() <= 24))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['status'])
+          || request.resource.data.status in ['open', 'closed', 'suspended'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['averageServiceMinutes'])
+          || (request.resource.data.averageServiceMinutes is int && request.resource.data.averageServiceMinutes >= 5 && request.resource.data.averageServiceMinutes <= 120))
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+      );
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'plan', 'subscriptionPlan', 'subscriptionStatus', 'trialEndsAt',
+          'subscriptionEndsAt', 'subscriptionUpdatedAt', 'subscriptionUpdatedBy'
+        ])
+        && request.resource.data.plan in ['free', 'monthly', 'yearly']
+        && request.resource.data.subscriptionPlan == request.resource.data.plan
+        && request.resource.data.subscriptionStatus in ['active', 'trial', 'expired', 'cancelled']
+        && request.resource.data.subscriptionUpdatedAt == request.time
+        && request.resource.data.subscriptionUpdatedBy == request.auth.uid
+        && (!('trialEndsAt' in request.resource.data) || request.resource.data.trialEndsAt is timestamp)
+        && (!('subscriptionEndsAt' in request.resource.data) || request.resource.data.subscriptionEndsAt is timestamp);
       allow delete: if false;
 
       match /members/{memberId} {
@@ -308,12 +367,12 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['queueNumber', 'status', 'updatedAt'])
           && (isStaff(shopId)
             || getAfter(reservationPath(shopId, reservationId)).data.customerId == request.auth.uid);
-        allow update: if isStaff(shopId)
+        allow update: if (isStaff(shopId) || isAdmin())
           && getAfter(reservationPath(shopId, reservationId)).data.queueNumber == request.resource.data.queueNumber
           && getAfter(reservationPath(shopId, reservationId)).data.status == request.resource.data.status
           && request.resource.data.keys().hasOnly(['queueNumber', 'status', 'updatedAt']);
         allow delete: if getAfter(reservationPath(shopId, reservationId)).data.status in ['completed', 'cancelled', 'skipped']
-          && (isStaff(shopId)
+          && (isStaff(shopId) || isAdmin()
             || getAfter(reservationPath(shopId, reservationId)).data.customerId == request.auth.uid);
       }
 
@@ -322,7 +381,7 @@ service cloud.firestore {
           || (signedIn() && resource.data.customerId == request.auth.uid)
           || isAdmin();
         allow list: if isStaff(shopId) || isAdmin();
-        allow create: if signedIn()
+        allow create: if signedIn() && platformActive()
           && request.resource.data.shopId == shopId
           && request.resource.data.status == 'waiting'
           && request.resource.data.queueNumber is int
@@ -346,7 +405,7 @@ service cloud.firestore {
               && request.resource.data.customerId == null
               && isStaff(shopId))
           );
-        allow update: if signedIn()
+        allow update: if signedIn() && platformActive()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status', 'updatedAt', 'updatedBy', 'calledAt', 'startedAt', 'completedAt'
           ])
@@ -357,6 +416,7 @@ service cloud.firestore {
               && request.resource.data.status == 'cancelled'
               && resource.data.status in ['waiting', 'called'])
             || isStaff(shopId)
+            || isAdmin()
           )
           && (
             request.resource.data.status in ['completed', 'cancelled', 'skipped']
@@ -373,7 +433,7 @@ service cloud.firestore {
       allow get: if self(uid)
         || (signedIn() && resource.data.shopId is string && isStaff(resource.data.shopId));
       allow list: if false;
-      allow create: if self(uid)
+      allow create: if self(uid) && platformActive()
         && request.resource.data.keys().hasOnly(['shopId', 'reservationId', 'customerId', 'createdAt'])
         && request.resource.data.shopId is string
         && request.resource.data.reservationId is string
@@ -386,12 +446,13 @@ service cloud.firestore {
         && getAfter(reservationPath(request.resource.data.shopId, request.resource.data.reservationId)).data.customerId == uid
         && getAfter(reservationPath(request.resource.data.shopId, request.resource.data.reservationId)).data.status == 'waiting';
       allow update: if false;
-      allow delete: if signedIn()
+      allow delete: if signedIn() && platformActive()
         && resource.data.customerId is string
         && resource.data.customerId == uid
         && (
           resource.data.customerId == request.auth.uid
           || isStaff(resource.data.shopId)
+          || isAdmin()
         )
         && getAfter(reservationPath(resource.data.shopId, resource.data.reservationId)).data.shopId == resource.data.shopId
         && getAfter(reservationPath(resource.data.shopId, resource.data.reservationId)).data.customerId == uid
@@ -405,7 +466,20 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
-    // The read-only owner dashboard uses collectionGroup("reservations").
+    match /adminAuditLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['actorUid','action','targetType','targetId','before','after','createdAt'])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.action is string && request.resource.data.action.size() <= 80
+        && request.resource.data.targetType is string && request.resource.data.targetType.size() <= 40
+        && request.resource.data.targetId is string && request.resource.data.targetId.size() <= 160
+        && request.resource.data.before is map && request.resource.data.after is map
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // The owner dashboard uses collectionGroup("reservations").
     // Keep this collection-group grant limited to reservation documents only.
     match /{path=**}/reservations/{reservationId} {
       allow get, list: if isAdmin();
