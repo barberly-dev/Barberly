@@ -451,6 +451,9 @@ class _AuthGate extends StatelessWidget {
       );
 }
 
+bool isPlatformAccountSuspended(Map<String, dynamic> profile) =>
+    profile['platformStatus'] == 'suspended';
+
 class _ProfileGate extends StatelessWidget {
   const _ProfileGate({
     required this.user,
@@ -477,7 +480,7 @@ class _ProfileGate extends StatelessWidget {
           }
           if (!snapshot.hasData) return const _LoadingPage();
           final data = snapshot.data!.data() ?? <String, dynamic>{};
-          if (snapshot.data!.exists && data['platformStatus'] == 'suspended') {
+          if (snapshot.data!.exists && isPlatformAccountSuspended(data)) {
             return const _PlatformSuspendedPage();
           }
           if (snapshot.data!.exists && data['role'] != role) {
