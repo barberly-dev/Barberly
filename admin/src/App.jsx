@@ -4,6 +4,7 @@ import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, quer
 import { Activity, CalendarDays, ChevronLeft, ExternalLink, LayoutDashboard, LogOut, Menu, RefreshCw, Scissors, Search, ShieldCheck, Store, Users, X, AlertCircle, Download, CreditCard, BarChart3, Eye, Clock3, Database, FileText } from 'lucide-react';
 import { auth, db, configured } from './firebase';
 import { performOwnerAction } from './adminService';
+import { isValidAlgerianPhone } from './adminValidation.js';
 
 const pages = [
  ['home','نظرة عامة',LayoutDashboard],['shops','المحلات',Store],['users','الحسابات',Users],
@@ -179,7 +180,7 @@ function Reservations({rows,shops,searchable=false,onSelect}){
 }
 function Subscriptions({shops,onSelect}){
  const rows=shops.map(subscriptionOf),trial=rows.filter(x=>x.trial),known=rows.filter(x=>x.status!=='غير محدد');
- return <><div className="page-title"><div><small>الفوترة والخطط</small><h1>الاشتراكات والتجربة</h1><p>قراءة الحقول المتوفرة فعلياً في مستندات المحلات؛ تُنفّذ تغييرات الخطط من خلال وظائف خادمية تتحقق من صلاحية المالك.</p></div><b>{known.length} اشتراك ببيانات معروفة</b></div>
+ return <><div className="page-title"><div><small>الفوترة والخطط</small><h1>الاشتراكات والتجربة</h1><p>قراءة الحقول المتوفرة فعلياً في مستندات المحلات؛ تُنفّذ التغييرات بمعاملات Firestore، وتتحقق قواعد الأمان من صلاحية المالك وتسجل كل تعديل.</p></div><b>{known.length} اشتراك ببيانات معروفة</b></div>
  <div className="stats"><Metric icon={CreditCard} title="محلات ببيانات اشتراك" value={known.length} note="من المحلات المحملة"/><Metric icon={Clock3} title="حقول تجربة موجودة" value={trial.length} note="حسب وجود تاريخ انتهاء تجربة"/><Metric icon={Store} title="محلات دون بيانات اشتراك" value={shops.length-known.length} note="تحتاج تهيئة سياسة الاشتراك"/></div>
  <div className="table-wrap"><table><thead><tr><th>المحل</th><th>الخطة</th><th>الحالة</th><th>تاريخ الانتهاء / التجربة</th><th>التفاصيل</th></tr></thead><tbody>{rows.map(x=><tr key={x.shop.id}><td>{x.shop.name||x.shop.id}</td><td>{label(x.plan)}</td><td><Pill value={x.status}/></td><td>{fmtDate(x.end)}</td><td><button className="row-action" onClick={()=>onSelect({kind:'اشتراك محل',...x.shop})}><Eye size={15}/> عرض</button></td></tr>)}</tbody></table>{!rows.length&&<div className="empty">لا توجد محلات بعد.</div>}</div></>;
 }
@@ -237,7 +238,7 @@ function Detail({item,onClose,onAction,busy}){
  };
  const saveAccount=e=>{
   e.preventDefault();
-  if(accountForm.displayName.trim().length<2||!/^\\+213[0-9]{9}$/.test(accountForm.phoneNumber.trim())){window.alert('تحقق من الاسم ورقم الهاتف بصيغة +213XXXXXXXXX.');return;}
+  if(accountForm.displayName.trim().length<2||!isValidAlgerianPhone(accountForm.phoneNumber)){window.alert('تحقق من الاسم ورقم الهاتف بصيغة +213XXXXXXXXX.');return;}
   action('adminUpdateAccountProfile',{uid,displayName:accountForm.displayName.trim(),phoneNumber:accountForm.phoneNumber.trim()});
  };
  const saveSubscription=e=>{
