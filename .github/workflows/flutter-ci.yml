@@ -65,6 +65,7 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
       - name: Verify Firebase customer app configuration
+        if: github.event_name != 'pull_request'
         env:
           FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
           FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
@@ -80,6 +81,7 @@ jobs:
       - name: Run shared core tests
         run: flutter test ../../packages/barberly_core/test --reporter expanded
       - name: Build optimized release APKs
+        if: github.event_name != 'pull_request'
         env:
           FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
           FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
@@ -92,6 +94,7 @@ jobs:
             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
             --dart-define=FIREBASE_CUSTOMER_APP_ID="$FIREBASE_CUSTOMER_APP_ID"
       - name: Verify customer APK signature
+        if: github.event_name != 'pull_request'
         id: verify-signature
         shell: bash
         run: |
@@ -110,6 +113,7 @@ jobs:
           fi
           echo "certificate_sha256=$CERT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           name: barberly-customer-release-apks
           path: apps/customer/build/app/outputs/flutter-apk/*.apk
@@ -155,6 +159,7 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
       - name: Verify Firebase barber app configuration
+        if: github.event_name != 'pull_request'
         env:
           FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
           FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
@@ -168,6 +173,7 @@ jobs:
       - name: Run barber tests
         run: flutter test --reporter expanded
       - name: Build optimized release APKs
+        if: github.event_name != 'pull_request'
         env:
           FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
           FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
@@ -180,6 +186,7 @@ jobs:
             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
             --dart-define=FIREBASE_BARBER_APP_ID="$FIREBASE_BARBER_APP_ID"
       - name: Verify barber APK signature
+        if: github.event_name != 'pull_request'
         id: verify-signature
         shell: bash
         run: |
@@ -198,6 +205,7 @@ jobs:
           fi
           echo "certificate_sha256=$CERT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           name: barberly-barber-release-apks
           path: apps/barber/build/app/outputs/flutter-apk/*.apk
@@ -205,6 +213,7 @@ jobs:
           retention-days: 14
 
   verify-release-signatures:
+    if: github.event_name != 'pull_request'
     name: Verify both apps share the same release signing key
     runs-on: ubuntu-latest
     needs: [customer, barber]
