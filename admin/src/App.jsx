@@ -168,9 +168,11 @@ function Metric({icon:Icon,title,value,note}){return <article className="metric"
 function Bar({label,value,total}){const pct=Math.min(100,Math.round(value/total*100));return <div className="bar-row"><div><span>{label}</span><b>{value.toLocaleString('ar-DZ')}</b></div><div className="bar-track"><i style={{width:pct+'%'}}/></div></div>}
 function DataTable({title,subtitle,rows,columns,searchKeys,onSelect,exportName}){
  const [term,setTerm]=useState(''),[filter,setFilter]=useState('all');
- const filtered=rows.filter(r=>searchKeys.some(k=>String(r[k]??'').toLowerCase().includes(term.toLowerCase()))&&(filter==='all'||(r.status||r.platformStatus||r.role)===filter));
+ const rowFilterValues=r=>[r.status,r.platformStatus,r.role].filter(Boolean);
+ const filterOptions=[...new Set(rows.flatMap(rowFilterValues))].sort();
+ const filtered=rows.filter(r=>searchKeys.some(k=>String(r[k]??'').toLowerCase().includes(term.toLowerCase()))&&(filter==='all'||rowFilterValues(r).includes(filter)));
  return <><div className="page-title"><div><small>مركز الإدارة</small><h1>{title}</h1><p>{subtitle}</p></div><div className="title-actions"><b>{filtered.length} من {rows.length} سجل</b><button className="export" onClick={()=>downloadCsv(exportName,columns.map(c=>c[1]),filtered.map(r=>columns.map(c=>display(r[c[0]]))))}><Download size={15}/> تصدير</button></div></div>
- <div className="filters"><SearchBox value={term} onChange={setTerm}/><select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">كل الحالات والأنواع</option>{[...new Set(rows.map(r=>r.status||r.platformStatus||r.role).filter(Boolean))].map(x=><option key={x} value={x}>{label(x)}</option>)}</select></div>
+ <div className="filters"><SearchBox value={term} onChange={setTerm}/><select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">كل الحالات والأنواع</option>{filterOptions.map(x=><option key={x} value={x}>{label(x)}</option>)}</select></div>
  <div className="table-wrap"><table><thead><tr>{columns.map(c=><th key={c[0]}>{c[1]}</th>)}<th>التفاصيل</th></tr></thead><tbody>{filtered.map(r=><tr key={r.id}>{columns.map(c=><td key={c[0]}>{['status','role','platformStatus'].includes(c[0])?<Pill value={r[c[0]]}/>:c[0].toLowerCase().includes('date')||c[0].endsWith('At')?fmtDate(r[c[0]]):display(r[c[0]])}</td>)}<td><button className="row-action" onClick={()=>onSelect({kind:title.includes('محلات')?'محل':'حساب',...r})}><Eye size={15}/> عرض</button></td></tr>)}</tbody></table>{!filtered.length&&<div className="empty">لا توجد نتائج مطابقة.</div>}</div></>;
 }
 function Reservations({rows,shops,searchable=false,onSelect}){
@@ -204,7 +206,7 @@ function AuditLogs({rows,loading,onRefresh}){
  return <>
   <div className="page-title"><div><small>الأمان والمساءلة</small><h1>سجل العمليات الإدارية</h1><p>سجل متسلسل للعمليات التي نفذها المالك عبر قواعد Firestore المقيدة.</p></div><div className="title-actions"><b>{rows.length} سجل محمّل</b><button className="export" disabled={loading} onClick={onRefresh}><RefreshCw size={15}/> {loading?'جارٍ التحديث…':'تحديث السجل'}</button></div></div>
   <div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>الإجراء</th><th>نوع السجل</th><th>معرّف الهدف</th><th>المنفّذ</th><th>التفاصيل</th></tr></thead><tbody>
-   {rows.map(row=><tr key={row.id}><td>{row.row.createdAt?fmtDate(row.createdAt):'—'}</td><td>{actionNames[row.action]||row.action||'—'}</td><td>{row.targetType||'—'}</td><td>{row.targetId||'—'}</td><td>{row.actorUid||'—'}</td><td><details><summary>قبل / بعد</summary><pre className="audit-json">{JSON.stringify({before:row.before,after:row.after},null,2)}</pre></details></td></tr>)}
+   {rows.map(row=><tr key={row.id}><td>{row.createdAt?fmtDate(row.createdAt):'—'}</td><td>{actionNames[row.action]||row.action||'—'}</td><td>{row.targetType||'—'}</td><td>{row.targetId||'—'}</td><td>{row.actorUid||'—'}</td><td><details><summary>قبل / بعد</summary><pre className="audit-json">{JSON.stringify({before:row.before,after:row.after},null,2)}</pre></details></td></tr>)}
   </tbody></table>{loading&&!rows.length?<div className="empty">جارٍ تحميل سجل العمليات…</div>:!rows.length?<div className="empty">لا توجد عمليات إدارية مسجلة بعد.</div>:null}</div>
  </>;
 }
