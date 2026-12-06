@@ -990,7 +990,7 @@ test('platform owner can atomically cancel a reservation and preserve queue inva
     const r = doc(owner, 'shops/shop-a/reservations/res-customer-1');
     const m = doc(owner, 'shops/shop-a/meta/queue');
     const a = doc(owner, 'activeReservations/customer-1');
-    await tx.get(r); await tx.get(m); await tx.get(a);
+    await tx.get(r); await tx.get(m);
     tx.update(r, { status: 'cancelled', updatedBy: 'queue-platform-owner', updatedAt: serverTimestamp() });
     tx.update(m, { activeCount: 0, lastTransitionReservationId: 'res-customer-1', updatedAt: serverTimestamp() });
     tx.delete(a);

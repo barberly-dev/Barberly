@@ -75,8 +75,9 @@ export async function runSparkAdminAction(db,actorUid,name,payload) {
       const old=rs.data(); if(!transitions[old.status]?.has(status)) throw new Error('انتقال حالة الحجز غير مسموح.');
       const isTerminal=terminal.has(status); let activeRef=null;
       if(isTerminal&&old.customerId) {
-        activeRef=doc(db,'activeReservations',old.customerId); const activeSnap=await tx.get(activeRef), active=activeSnap.data();
-        if(!activeSnap.exists()||active.shopId!==shopId||active.reservationId!==reservationId||active.customerId!==old.customerId) throw new Error('مرجع الحجز النشط غير متطابق؛ لم يتم تغيير الطابور.');
+        // Do not read the tenant-private active pointer from the owner dashboard.
+        // The Firestore rules verify the exact pointer and its atomic deletion.
+        activeRef=doc(db,'activeReservations',old.customerId);
       }
       const count=ms.data().activeCount;
       if(isTerminal&&(!Number.isInteger(count)||count<1)) throw new Error('عداد الأدوار النشطة غير صالح.');
