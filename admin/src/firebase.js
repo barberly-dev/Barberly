@@ -1,7 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
-import { getFunctions } from 'firebase/functions';
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyAqwf_eAxQTXyi2_SIyRQmZW6F4-bo9QlA',
@@ -16,4 +15,3 @@ export const configured = Boolean(config.apiKey && config.authDomain && config.p
 const app = configured ? initializeApp(config) : null;
 export const auth = app ? getAuth(app) : null;
 export const db = app ? getFirestore(app) : null;
-export const callableFunctions = app ? getFunctions(app, 'europe-west1') : null;

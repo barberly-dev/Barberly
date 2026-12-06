@@ -12,9 +12,9 @@ const int _maxApkBytes = 180 * 1024 * 1024;
 
 const Map<String, String> _publicManifestUrls = {
   'barber':
-      'https://raw.githubusercontent.com/boufatis-school-pass/BARBERLY-Updates/main/barber.json',
+      'https://raw.githubusercontent.com/barberly-dev/BARBERLY-Updates/main/barber.json',
   'customer':
-      'https://raw.githubusercontent.com/boufatis-school-pass/BARBERLY-Updates/main/customer.json',
+      'https://raw.githubusercontent.com/barberly-dev/BARBERLY-Updates/main/customer.json',
 };
 
 /// Compares numeric semantic versions such as 1.4.2 and 1.10.0.
