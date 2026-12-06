@@ -19,7 +19,7 @@ const csvCell = v => '"' + String(v??'').replaceAll('"','""') + '"';
 function downloadCsv(name, headers, rows) {
  const csv='\uFEFF'+[headers.map(x=>csvCell(x)).join(','),...rows.map(row=>row.map(x=>csvCell(x)).join(','))].join('\r\n');
  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
- const a=document.createElement('a'); a.href=url; a.download=name; a.click(); URL.revokeObjectURL(url);
+ const a=document.createElement('a'); a.href=url; a.download=name; a.click(); window.setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function subscriptionOf(shop) {
  const raw=shop.subscriptionStatus||shop.subscription?.status||shop.planStatus||'غير محدد';
@@ -73,8 +73,8 @@ export default function App(){
   if(!allowed)return;setLoading(true);setError('');
   try{
    const [p,s,r]=await Promise.all([
-    getDocs(query(collection(db,'profiles'),limit(1000))),
-    getDocs(query(collection(db,'shops'),limit(500))),
+    getDocs(query(collection(db,'profiles'),orderBy('createdAt','desc'),limit(1000))),
+    getDocs(query(collection(db,'shops'),orderBy('createdAt','desc'),limit(500))),
     getDocs(query(collectionGroup(db,'reservations'),orderBy('createdAt','desc'),limit(500))),
    ]);
    setData({
@@ -168,10 +168,12 @@ function Metric({icon:Icon,title,value,note}){return <article className="metric"
 function Bar({label,value,total}){const pct=Math.min(100,Math.round(value/total*100));return <div className="bar-row"><div><span>{label}</span><b>{value.toLocaleString('ar-DZ')}</b></div><div className="bar-track"><i style={{width:pct+'%'}}/></div></div>}
 function DataTable({title,subtitle,rows,columns,searchKeys,onSelect,exportName}){
  const [term,setTerm]=useState(''),[filter,setFilter]=useState('all');
- const filtered=rows.filter(r=>searchKeys.some(k=>String(r[k]??'').toLowerCase().includes(term.toLowerCase()))&&(filter==='all'||(r.status||r.platformStatus||r.role)===filter));
+ const rowFilterValues=r=>[r.status,r.platformStatus||(r.role?'active':null),r.role].filter(Boolean);
+ const filterOptions=[...new Set(rows.flatMap(rowFilterValues))].sort();
+ const filtered=rows.filter(r=>searchKeys.some(k=>String(r[k]??'').toLowerCase().includes(term.toLowerCase()))&&(filter==='all'||rowFilterValues(r).includes(filter)));
  return <><div className="page-title"><div><small>مركز الإدارة</small><h1>{title}</h1><p>{subtitle}</p></div><div className="title-actions"><b>{filtered.length} من {rows.length} سجل</b><button className="export" onClick={()=>downloadCsv(exportName,columns.map(c=>c[1]),filtered.map(r=>columns.map(c=>display(r[c[0]]))))}><Download size={15}/> تصدير</button></div></div>
- <div className="filters"><SearchBox value={term} onChange={setTerm}/><select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">كل الحالات والأنواع</option>{[...new Set(rows.map(r=>r.status||r.platformStatus||r.role).filter(Boolean))].map(x=><option key={x} value={x}>{label(x)}</option>)}</select></div>
- <div className="table-wrap"><table><thead><tr>{columns.map(c=><th key={c[0]}>{c[1]}</th>)}<th>التفاصيل</th></tr></thead><tbody>{filtered.map(r=><tr key={r.id}>{columns.map(c=><td key={c[0]}>{['status','role','platformStatus'].includes(c[0])?<Pill value={r[c[0]]}/>:c[0].toLowerCase().includes('date')||c[0].endsWith('At')?fmtDate(r[c[0]]):display(r[c[0]])}</td>)}<td><button className="row-action" onClick={()=>onSelect({kind:title.includes('محلات')?'محل':'حساب',...r})}><Eye size={15}/> عرض</button></td></tr>)}</tbody></table>{!filtered.length&&<div className="empty">لا توجد نتائج مطابقة.</div>}</div></>;
+ <div className="filters"><SearchBox value={term} onChange={setTerm}/><select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">كل الحالات والأنواع</option>{filterOptions.map(x=><option key={x} value={x}>{label(x)}</option>)}</select></div>
+ <div className="table-wrap"><table><thead><tr>{columns.map(c=><th key={c[0]}>{c[1]}</th>)}<th>التفاصيل</th></tr></thead><tbody>{filtered.map(r=><tr key={r.id}>{columns.map(c=><td key={c[0]}>{['status','role','platformStatus'].includes(c[0])?<Pill value={c[0]==='platformStatus'?(r.platformStatus||'active'):r[c[0]]}/>:c[0].toLowerCase().includes('date')||c[0].endsWith('At')?fmtDate(r[c[0]]):display(r[c[0]])}</td>)}<td><button className="row-action" onClick={()=>onSelect({kind:title.includes('محلات')?'محل':'حساب',...r})}><Eye size={15}/> عرض</button></td></tr>)}</tbody></table>{!filtered.length&&<div className="empty">لا توجد نتائج مطابقة.</div>}</div></>;
 }
 function Reservations({rows,shops,searchable=false,onSelect}){
  const [term,setTerm]=useState(''),[status,setStatus]=useState('all');
@@ -188,7 +190,7 @@ function Reports({data,stats}){
  const byStatus=['waiting','called','serving','completed','cancelled','skipped'].map(s=>({name:label(s),value:data.reservations.filter(r=>r.status===s).length}));
  const byCity=Object.entries(data.shops.reduce((a,s)=>{const k=s.city||'غير محدد';a[k]=(a[k]||0)+1;return a;},{})).sort((a,b)=>b[1]-a[1]).slice(0,8);
  return <><div className="page-title"><div><small>التحليل والإحصاءات</small><h1>تقارير المنصة</h1><p>ملخص مبني على السجلات المحملة فقط وليس إجمالي العمر التشغيلي.</p></div><button className="export" onClick={()=>downloadCsv('barberly-report.csv',['المؤشر','القيمة'],[['الحسابات',stats.users],['الحلاقون',stats.barbers],['الزبائن',stats.customers],['المحلات',stats.shops],['المحلات المفتوحة',stats.open],['الحجوزات النشطة',stats.active],['المكتملة',stats.completed],['الملغاة أو الغياب',stats.cancelled]])}><Download size={16}/> تصدير التقرير</button></div>
- <div className="stats"><Metric icon={Users} title="الحسابات" value={stats.users} note="ضمن آخر 1000 ملف"/><Metric icon={Store} title="المحلات" value={stats.shops} note="ضمن آخر 500 محل"/><Metric icon={Activity} title="نسبة إكمال الحجوزات" value={(data.reservations.length?Math.round(stats.completed/data.reservations.length*100):0)+'%'} note="من أحدث 500 حجز"/><Metric icon={CalendarDays} title="نسبة الإلغاء والغياب" value={(data.reservations.length?Math.round(stats.cancelled/data.reservations.length*100):0)+'%'} note="من أحدث 500 حجز"/></div>
+ <div className="stats"><Metric icon={Users} title="الحسابات" value={stats.users} note="ضمن أحدث 1000 ملف"/><Metric icon={Store} title="المحلات" value={stats.shops} note="ضمن آخر 500 محل"/><Metric icon={Activity} title="نسبة إكمال الحجوزات" value={(data.reservations.length?Math.round(stats.completed/data.reservations.length*100):0)+'%'} note="من أحدث 500 حجز"/><Metric icon={CalendarDays} title="نسبة الإلغاء والغياب" value={(data.reservations.length?Math.round(stats.cancelled/data.reservations.length*100):0)+'%'} note="من أحدث 500 حجز"/></div>
  <div className="grid-two"><div className="panel"><h3>الحجوزات حسب الحالة</h3>{byStatus.map(x=><Bar key={x.name} label={x.name} value={x.value} total={Math.max(data.reservations.length,1)}/>)}</div><div className="panel"><h3>المحلات حسب المدينة</h3>{byCity.length?byCity.map(([city,n])=><Bar key={city} label={city} value={n} total={Math.max(stats.shops,1)}/>):<div className="empty">لا توجد بيانات مدن.</div>}</div></div>
  </>;
 }
@@ -204,7 +206,7 @@ function AuditLogs({rows,loading,onRefresh}){
  return <>
   <div className="page-title"><div><small>الأمان والمساءلة</small><h1>سجل العمليات الإدارية</h1><p>سجل متسلسل للعمليات التي نفذها المالك عبر قواعد Firestore المقيدة.</p></div><div className="title-actions"><b>{rows.length} سجل محمّل</b><button className="export" disabled={loading} onClick={onRefresh}><RefreshCw size={15}/> {loading?'جارٍ التحديث…':'تحديث السجل'}</button></div></div>
   <div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>الإجراء</th><th>نوع السجل</th><th>معرّف الهدف</th><th>المنفّذ</th><th>التفاصيل</th></tr></thead><tbody>
-   {rows.map(row=><tr key={row.id}><td>{row.row.createdAt?fmtDate(row.createdAt):'—'}</td><td>{actionNames[row.action]||row.action||'—'}</td><td>{row.targetType||'—'}</td><td>{row.targetId||'—'}</td><td>{row.actorUid||'—'}</td><td><details><summary>قبل / بعد</summary><pre className="audit-json">{JSON.stringify({before:row.before,after:row.after},null,2)}</pre></details></td></tr>)}
+   {rows.map(row=><tr key={row.id}><td>{row.createdAt?fmtDate(row.createdAt):'—'}</td><td>{actionNames[row.action]||row.action||'—'}</td><td>{row.targetType||'—'}</td><td>{row.targetId||'—'}</td><td>{row.actorUid||'—'}</td><td><details><summary>قبل / بعد</summary><pre className="audit-json">{JSON.stringify({before:row.before,after:row.after},null,2)}</pre></details></td></tr>)}
   </tbody></table>{loading&&!rows.length?<div className="empty">جارٍ تحميل سجل العمليات…</div>:!rows.length?<div className="empty">لا توجد عمليات إدارية مسجلة بعد.</div>:null}</div>
  </>;
 }

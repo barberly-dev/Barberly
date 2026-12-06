@@ -28,7 +28,7 @@ The registered Firebase Web app is **BARBERLY Admin Dashboard**. Its public web 
 
 ## Security boundary
 
-Firestore rules continue to deny browser-side administrative writes. The dashboard sends privileged actions only to regional Cloud Functions, which independently require a verified email and an `admins/{uid}` document with `role: "owner"`. The backend validates each field, protects queue counters and active-reservation references during terminal transitions, and records changes in `adminAuditLogs`.
+Firestore rules continue to deny browser-side administrative writes. The dashboard performs its supported owner actions directly through Firestore transactions under the narrowly scoped owner checks in `firebase/firestore.rules`. The rules require a verified email and an `admins/{uid}` document with `role: "owner"`, validate each changed field, protect queue counters and active-reservation references during terminal transitions, and restrict `adminAuditLogs` to append-only owner writes. Cloud Functions are not used by this Spark-compatible dashboard path.
 
 Supported owner actions include account profile edits and in-platform suspension/reactivation, shop profile and open/close controls, service-duration changes, subscription plan/status/date management, safe reservation transitions with queue-counter reconciliation, CSV exports, reports, and the latest 100 immutable audit records. Suspension blocks BARBERLY features but does not disable Firebase Authentication. Hard deletion, changing owner privileges, billing collection, and publishing APK releases remain intentionally excluded.
 
