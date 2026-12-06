@@ -330,3 +330,15 @@ footer {
 .detail-actions>b{flex-basis:100%;font-size:14px;margin-bottom:4px}
 .detail-actions .export{min-height:38px}
 .detail-foot{line-height:1.7}
+
+/* Spark owner console management forms */
+.admin-form{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:15px;border:1px solid var(--line);border-radius:14px;background:#fbfcff}
+.admin-form label{display:grid;gap:7px;color:var(--muted);font-size:11px;font-weight:800}
+.admin-form input,.admin-form select{width:100%;min-width:0;min-height:42px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;color:var(--ink);background:#fff;outline:0}
+.admin-form input:focus,.admin-form select:focus{border-color:#91a9ff;box-shadow:0 0 0 3px #2855f512}
+.admin-form .primary{grid-column:1/-1;margin:0}
+.action-row{display:flex;flex-wrap:wrap;gap:8px;width:100%}
+.form-hint{flex-basis:100%;margin:0;color:var(--muted);font-size:11px;line-height:1.8}
+.danger-action{border-color:#f0ceca;color:#a33e43;background:#fff2f0}
+.audit-json{max-width:360px;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;text-align:left;font-size:10px}
+@media(max-width:520px){.admin-form{grid-template-columns:1fr}.admin-form .primary{grid-column:1}}

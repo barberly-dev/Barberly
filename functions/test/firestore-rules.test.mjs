@@ -70,6 +70,13 @@ function signedInUnverified(uid) {
   }).firestore();
 }
 
+async function platformOwner() {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'admins/platform-owner'), { role: 'owner' });
+  });
+  return signedIn('platform-owner');
+}
+
 function profile(uid, phoneNumber = '+213551234567') {
   return {
     uid,
@@ -926,4 +933,58 @@ test('expired private invitations cannot be read or redeemed by customers', asyn
       throw new Error('expired invitation should not be redeemable');
     }
   }));
+});
+
+test('platform owner can update approved records and append immutable audit logs', async () => {
+  const owner = await platformOwner();
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'profiles/customer-profile'), {
+      uid: 'customer-profile',
+      displayName: 'Customer Profile',
+      email: 'customer-profile@example.com',
+      phoneNumber: '+213551234567',
+      role: 'customer',
+    });
+  });
+
+  await assertSucceeds(updateDoc(doc(owner, 'shops/shop-a'), {
+    name: 'Updated Shop',
+    updatedAt: serverTimestamp(),
+    updatedBy: 'platform-owner',
+  }));
+  await assertSucceeds(updateDoc(doc(owner, 'profiles/customer-profile'), {
+    platformStatus: 'suspended',
+    updatedAt: serverTimestamp(),
+  }));
+  const auditRef = doc(owner, 'adminAuditLogs/audit-1');
+  await assertSucceeds(setDoc(auditRef, {
+    action: 'account.suspend',
+    targetType: 'account',
+    targetId: 'customer-profile',
+    actorUid: 'platform-owner',
+    createdAt: serverTimestamp(),
+    before: { platformStatus: 'active' },
+    after: { platformStatus: 'suspended' },
+  }));
+  await assertSucceeds(getDoc(auditRef));
+  await assertFails(updateDoc(auditRef, { targetId: 'changed' }));
+  await assertFails(deleteDoc(auditRef));
+});
+
+test('suspended users can read their own profile but cannot use shop or queue data', async () => {
+  const customer = signedIn('customer-1');
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'profiles/customer-1'), {
+      uid: 'customer-1',
+      displayName: 'Suspended Customer',
+      email: 'customer-1@example.com',
+      phoneNumber: '+213551234567',
+      role: 'customer',
+      platformStatus: 'suspended',
+    });
+  });
+  await assertSucceeds(getDoc(doc(customer, 'profiles/customer-1')));
+  await assertFails(getDoc(doc(customer, 'shops/shop-a')));
+  await assertFails(getDoc(doc(customer, 'shops/shop-a/reservations/res-customer-1')));
+  await assertFails(getDoc(doc(customer, 'activeReservations/customer-1')));
 });

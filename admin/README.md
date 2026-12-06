@@ -9,9 +9,9 @@ Arabic RTL owner console connected to the existing Firebase project `barberly-1f
 - Platform overview for profiles, shops, and recent reservation activity.
 - Search, status/role filtering, record detail inspection, and CSV exports for accounts, shops, reservations, and reports.
 - Operational reports for account roles, shop states, reservation states, cancellation/no-show rates, and shop cities.
-- Subscription/trial visibility and owner-managed plan/status/end dates through trusted Cloud Functions.
+- Subscription/trial management (plan, status, trial end and subscription end) through validated owner-only Firestore transactions.
 - Owner actions for shop profile/status, account profile and suspension/reactivation, and reservation status transitions.
-- A protected administrative audit log with the latest 100 recorded changes.
+- An append-only administrative audit log with the latest 100 recorded changes.
 - Release-channel links for Barber and Customer apps.
 - System status and explicit data-read limits.
 
@@ -30,7 +30,7 @@ The registered Firebase Web app is **BARBERLY Admin Dashboard**. Its public web 
 
 Firestore rules continue to deny browser-side administrative writes. The dashboard sends privileged actions only to regional Cloud Functions, which independently require a verified email and an `admins/{uid}` document with `role: "owner"`. The backend validates each field, protects queue counters and active-reservation references during terminal transitions, and records changes in `adminAuditLogs`.
 
-Supported owner actions are limited to profile edits and account suspension/reactivation, shop profile/status changes, subscription plan/status/date changes, reservation status transitions, and viewing the latest 100 audit records. Hard deletion, changing owner privileges, and publishing APK releases are intentionally excluded.
+Supported owner actions include account profile edits and in-platform suspension/reactivation, shop profile and open/close controls, service-duration changes, subscription plan/status/date management, safe reservation transitions with queue-counter reconciliation, CSV exports, reports, and the latest 100 immutable audit records. Suspension blocks BARBERLY features but does not disable Firebase Authentication. Hard deletion, changing owner privileges, billing collection, and publishing APK releases remain intentionally excluded.
 
 Never place service-account credentials in browser code or weaken tenant rules to make UI buttons appear functional. Cloud Functions and Hosting are deployed only through the protected workflows after successful validation and an explicit deployment marker or manual confirmation.
 

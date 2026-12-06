@@ -477,6 +477,9 @@ class _ProfileGate extends StatelessWidget {
           }
           if (!snapshot.hasData) return const _LoadingPage();
           final data = snapshot.data!.data() ?? <String, dynamic>{};
+          if (snapshot.data!.exists && data['platformStatus'] == 'suspended') {
+            return const _PlatformSuspendedPage();
+          }
           if (snapshot.data!.exists && data['role'] != role) {
             return _RoleMismatchPage();
           }
@@ -494,6 +497,49 @@ class _ProfileGate extends StatelessWidget {
           }
           return child;
         },
+      );
+}
+
+class _PlatformSuspendedPage extends StatelessWidget {
+  const _PlatformSuspendedPage();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: _cream,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.pause_circle_filled_rounded,
+                      size: 76, color: Color(0xFFB54747)),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'تم تعليق الحساب',
+                    textDirection: TextDirection.rtl,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'هذا الحساب معلّق حالياً من إدارة BARBERLY. لا يمكن استعمال خدمات المنصة إلى حين إعادة تفعيله. تواصل مع إدارة المنصة عند الحاجة.',
+                    textDirection: TextDirection.rtl,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 15, height: 1.8, color: _muted),
+                  ),
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    onPressed: () => FirebaseAuth.instance.signOut(),
+                    icon: const Icon(Icons.logout_rounded),
+                    label: const Text('تسجيل الخروج'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       );
 }
 

@@ -1,6 +1,12 @@
 name: Validate BARBERLY Firestore Rules (No Deployment)
 
 on:
+  pull_request:
+    paths:
+      - 'firebase/firestore.rules'
+      - 'functions/**'
+      - 'firebase.json'
+      - '.github/workflows/deploy-firestore-rules.yml'
   workflow_dispatch:
 
 permissions:

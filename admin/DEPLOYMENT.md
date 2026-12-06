@@ -9,8 +9,8 @@ Do not place service-account JSON, API keys, passwords, or other secrets in this
 
 ## Owner management deployment
 
-The owner console calls the `admin*` callable functions in `europe-west1`. The functions require a verified Firebase identity and a matching `admins/{uid}` owner record. Browser Firestore writes remain restricted by the existing rules.
+The owner console performs its supported management actions through Firestore transactions. The rules require a verified Firebase identity and a matching `admins/{uid}` owner record, validate every modified field, preserve queue invariants, and write immutable audit records. The dashboard does not require Cloud Functions for these actions.
 
-The protected deployment workflow can deploy Hosting only after the dashboard CI bundle succeeds. Cloud Functions can deploy only after the Firebase emulator validation succeeds. A one-time deployment requires the matching explicit marker in the approved commit message; manual dispatch remains available with its confirmation input set to true. Functions deployment is restricted to Cloud Functions, and Hosting deployment applies the existing reservation index configuration before deploying the dashboard.
+The protected deployment workflow can deploy Hosting only after the dashboard CI bundle succeeds. Cloud Functions are not required for this Spark-compatible management path. Firestore rules still must be validated in the emulator and then deployed as a separate, explicitly approved production step. Hosting deployment is a separate workflow and is not triggered by this change.
 
 Do not add service-account credentials to the repository, dashboard environment, or client bundle.
