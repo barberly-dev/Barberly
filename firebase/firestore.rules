@@ -335,7 +335,8 @@ service cloud.firestore {
       }
 
       match /meta/{metaId} {
-        allow get: if isMember(shopId) && metaId == 'queue';
+        // Platform owners may read queue metadata only to reconcile audited reservation transitions.
+        allow get: if (isMember(shopId) || isAdmin()) && metaId == 'queue';
         allow list: if false;
         allow create: if platformUser()
           && metaId == 'queue'
