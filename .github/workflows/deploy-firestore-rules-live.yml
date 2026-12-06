@@ -7,6 +7,13 @@ on:
       - 'functions/**'
       - 'firebase.json'
       - '.github/workflows/deploy-firestore-rules-live.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'firebase/firestore.rules'
+      - 'functions/**'
+      - 'firebase.json'
+      - '.github/workflows/deploy-firestore-rules-live.yml'
   workflow_dispatch:
     inputs:
       confirm_live:
@@ -75,9 +82,12 @@ jobs:
     name: Publish Firestore rules only to BARBERLY production
     needs: validate
     if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/main' &&
-      inputs.confirm_live == true
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main' &&
+       inputs.confirm_live == true) ||
+      (github.event_name == 'push' &&
+       github.ref == 'refs/heads/main' &&
+       contains(github.event.head_commit.message, '[deploy-firestore-rules]'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
