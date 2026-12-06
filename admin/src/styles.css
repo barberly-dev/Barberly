@@ -177,7 +177,7 @@ header {
 }
 .search input:focus-visible { outline: none; }
 .empty { padding: 38px 18px; color: var(--muted); text-align: center; font-size: 12px; }
-.update-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+.update-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 15px; }
 .update-cards a {
   min-height: 145px; padding: 23px; display: grid; align-content: start; gap: 12px;
   color: var(--navy); text-decoration: none; transition: transform .16s ease, box-shadow .16s ease;
@@ -186,6 +186,7 @@ header {
 .update-cards a > svg { color: var(--blue); }
 .update-cards a b { font-size: 16px; font-weight: 850; }
 .update-cards a span { display: flex; align-items: center; gap: 8px; color: var(--blue); font-size: 12px; font-weight: 750; }
+.update-cards a small { color: var(--muted); font-size: 11px; }
 .note {
   margin-top: 16px; padding: 17px; display: flex; align-items: flex-start; gap: 12px;
   border-color: #eadcb7; color: #92712b; background: var(--gold-soft);
