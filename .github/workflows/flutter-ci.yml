@@ -55,8 +55,7 @@ jobs:
           python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
           python3 ../../.github/scripts/configure_apk_installer.py android/app/src/main/AndroidManifest.xml
       - name: Require stable release signing
-        if: github.event_name == 'workflow_dispatch' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != '' && vars.FIREBASE_BARBER_APP_ID != '' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_BARBER_APP_ID != '' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_BARBER_APP_ID != '' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_BARBER_APP_ID != '' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_BARBER_APP_ID != '' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_BARBER_APP_ID != '' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != '' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != '' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != '' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != '' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != ''
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != ''
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -67,7 +66,7 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
       - name: Verify Firebase customer app configuration
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != ''
         env:
           FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
           FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
@@ -83,8 +82,7 @@ jobs:
       - name: Run shared core tests
         run: flutter test ../../packages/barberly_core/test --reporter expanded
       - name: Build optimized release APKs
-        if: github.event_name == 'workflow_dispatch'
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != ''
         env:
           FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
           FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
@@ -97,7 +95,7 @@ jobs:
             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
             --dart-define=FIREBASE_CUSTOMER_APP_ID="$FIREBASE_CUSTOMER_APP_ID"
       - name: Verify customer APK signature
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != ''
         id: verify-signature
         shell: bash
         run: |
@@ -116,9 +114,9 @@ jobs:
           fi
           echo "certificate_sha256=$CERT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != ''
         with:
           name: barberly-customer-release-apks
-        if: github.event_name == 'workflow_dispatch'
           path: apps/customer/build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -152,6 +150,7 @@ jobs:
           python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
           python3 ../../.github/scripts/configure_apk_installer.py android/app/src/main/AndroidManifest.xml
       - name: Require stable release signing
+        if: github.event_name == 'workflow_dispatch' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_BARBER_APP_ID != ''
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -162,7 +161,7 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
       - name: Verify Firebase barber app configuration
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_BARBER_APP_ID != ''
         env:
           FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
           FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
@@ -176,6 +175,7 @@ jobs:
       - name: Run barber tests
         run: flutter test --reporter expanded
       - name: Build optimized release APKs
+        if: github.event_name == 'workflow_dispatch' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_BARBER_APP_ID != ''
         env:
           FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
           FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
@@ -188,7 +188,7 @@ jobs:
             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
             --dart-define=FIREBASE_BARBER_APP_ID="$FIREBASE_BARBER_APP_ID"
       - name: Verify barber APK signature
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_BARBER_APP_ID != ''
         id: verify-signature
         shell: bash
         run: |
@@ -207,15 +207,15 @@ jobs:
           fi
           echo "certificate_sha256=$CERT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_BARBER_APP_ID != ''
         with:
           name: barberly-barber-release-apks
-        if: github.event_name == 'workflow_dispatch'
           path: apps/barber/build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
           retention-days: 14
 
   verify-release-signatures:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != '' && vars.FIREBASE_BARBER_APP_ID != ''
     name: Verify both apps share the same release signing key
     runs-on: ubuntu-latest
     needs: [customer, barber]
