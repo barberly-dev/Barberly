@@ -5,6 +5,7 @@ import {
   runTransaction,
   serverTimestamp,
 } from 'firebase/firestore';
+import { isValidAlgerianPhone } from './adminValidation.js';
 
 const allowedTransitions = {
   waiting: ['called', 'cancelled', 'skipped'],
@@ -83,7 +84,7 @@ async function updateAccount({ db, actorUid, payload, suspended }) {
           phoneNumber: requireText(payload.phoneNumber, 'الهاتف', 13, 13),
         }
       : { platformStatus: suspended ? 'suspended' : 'active' };
-    if (changes.phoneNumber && !/^\+213[0-9]{9}$/.test(changes.phoneNumber)) {
+    if (changes.phoneNumber && !isValidAlgerianPhone(changes.phoneNumber)) {
       throw new Error('رقم الهاتف يجب أن يكون بصيغة +213XXXXXXXXX.');
     }
     const before = Object.fromEntries(Object.keys(changes).map((key) => [key, beforeData[key] ?? null]));
