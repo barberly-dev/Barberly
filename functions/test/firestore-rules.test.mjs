@@ -988,3 +988,69 @@ test('suspended users can read their own profile but cannot use shop or queue da
   await assertFails(getDoc(doc(customer, 'shops/shop-a/reservations/res-customer-1')));
   await assertFails(getDoc(doc(customer, 'activeReservations/customer-1')));
 });
+
+test('platform owner can atomically complete a terminal queue transition with matching pointers', async () => {
+  const owner = await platformOwner();
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const adminDb = context.firestore();
+    await updateDoc(doc(adminDb, 'shops/shop-a/reservations/res-customer-1'), {
+      queueNumber: 5,
+      source: 'remote',
+    });
+    await setDoc(doc(adminDb, 'shops/shop-a/meta/queue'), {
+      sequence: 5,
+      activeCount: 1,
+    });
+    await setDoc(doc(adminDb, 'shops/shop-a/publicQueue/res-customer-1'), {
+      queueNumber: 5,
+      status: 'waiting',
+    });
+  });
+
+  await runTransaction(owner, async (tx) => {
+    const reservationRef = doc(owner, 'shops/shop-a/reservations/res-customer-1');
+    const metaRef = doc(owner, 'shops/shop-a/meta/queue');
+    const publicQueueRef = doc(owner, 'shops/shop-a/publicQueue/res-customer-1');
+    const activeRef = doc(owner, 'activeReservations/customer-1');
+    const auditRef = doc(owner, 'adminAuditLogs/queue-transition');
+    const reservation = await tx.get(reservationRef);
+    const meta = await tx.get(metaRef);
+    const active = await tx.get(activeRef);
+    assert.equal(reservation.data().status, 'waiting');
+    assert.equal(meta.data().activeCount, 1);
+    assert.equal(active.data().reservationId, 'res-customer-1');
+    tx.update(reservationRef, {
+      status: 'cancelled',
+      updatedBy: 'platform-owner',
+      updatedAt: serverTimestamp(),
+    });
+    tx.delete(publicQueueRef);
+    tx.delete(activeRef);
+    tx.update(metaRef, {
+      activeCount: 0,
+      lastTransitionReservationId: 'res-customer-1',
+      updatedAt: serverTimestamp(),
+    });
+    tx.set(auditRef, {
+      action: 'reservation.transition',
+      targetType: 'reservation',
+      targetId: 'shop-a/res-customer-1',
+      actorUid: 'platform-owner',
+      createdAt: serverTimestamp(),
+      before: { status: 'waiting', queueNumber: 5 },
+      after: { status: 'cancelled', queueNumber: 5 },
+    });
+  });
+
+  await assertSucceeds(getDoc(doc(owner, 'shops/shop-a/reservations/res-customer-1')));
+  await assertSucceeds(getDoc(doc(owner, 'shops/shop-a/meta/queue')));
+  await assertFails(getDoc(doc(owner, 'shops/shop-a/publicQueue/res-customer-1')));
+  await assertSucceeds(getDoc(doc(owner, 'adminAuditLogs/queue-transition')));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const adminDb = context.firestore();
+    assert.equal((await getDoc(doc(adminDb, 'shops/shop-a/meta/queue'))).data().activeCount, 0);
+    assert.equal((await getDoc(doc(adminDb, 'shops/shop-a/reservations/res-customer-1'))).data().status, 'cancelled');
+    assert.equal((await getDoc(doc(adminDb, 'activeReservations/customer-1'))).exists(), false);
+    assert.equal((await getDoc(doc(adminDb, 'shops/shop-a/publicQueue/res-customer-1'))).exists(), false);
+  });
+});

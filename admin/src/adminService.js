@@ -182,7 +182,7 @@ async function transitionReservation({ db, actorUid, payload }) {
         updatedAt: serverTimestamp(),
       });
     } else {
-      tx.set(publicQueueRef, {
+      tx.update(publicQueueRef, {
         queueNumber: beforeData.queueNumber,
         status: nextStatus,
         updatedAt: serverTimestamp(),
