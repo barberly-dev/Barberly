@@ -212,7 +212,7 @@ service cloud.firestore {
     match /shops/{shopId} {
       allow get: if isMember(shopId) || isAdmin();
       allow list: if isAdmin();
-      allow create: if signedIn()
+      allow create: if signedIn() && platformActive()
         && get(profilePath(request.auth.uid)).data.role == 'barber'
         && !('shopId' in get(profilePath(request.auth.uid)).data)
         && request.resource.data.ownerId == request.auth.uid
@@ -270,7 +270,7 @@ service cloud.firestore {
       match /members/{memberId} {
         allow get: if self(memberId) || isStaff(shopId);
         allow list: if isStaff(shopId);
-        allow create: if self(memberId)
+        allow create: if self(memberId) && platformActive()
           && request.resource.data.uid == memberId
           && (
             (request.resource.data.role == 'owner'
@@ -292,7 +292,7 @@ service cloud.firestore {
         // Staff can read their own invitation while finalizing its server-based expiry.
         // Customers can read only a finalized, unused invitation that is still valid.
         allow get: if isStaff(shopId)
-          || (signedIn()
+          || (signedIn() && platformActive()
             && get(profilePath(request.auth.uid)).data.role == 'customer'
             && !('shopId' in get(profilePath(request.auth.uid)).data)
             && resource.data.used == false
@@ -322,7 +322,7 @@ service cloud.firestore {
           && request.resource.data.expiresAt == resource.data.createdAt + duration.value(15, 'm')
           && request.resource.data.expiresAt > request.time
         ) || (
-          signedIn()
+          signedIn() && platformActive()
           && get(profilePath(request.auth.uid)).data.role == 'customer'
           && !('shopId' in get(profilePath(request.auth.uid)).data)
           && resource.data.used == false
@@ -343,7 +343,7 @@ service cloud.firestore {
       match /meta/{metaId} {
         allow get: if isMember(shopId) && metaId == 'queue';
         allow list: if false;
-        allow create: if signedIn()
+        allow create: if signedIn() && platformActive()
           && metaId == 'queue'
           && getAfter(shopPath(shopId)).data.ownerId == request.auth.uid
           && request.resource.data.sequence == 0

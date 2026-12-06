@@ -28,7 +28,8 @@ export async function runSparkAdminAction(db,actorUid,name,payload) {
       for(const key of ['name','city','phone']) if(typeof patch[key]==='string') patch[key]=patch[key].trim();
       patch.updatedAt=serverTimestamp(); patch.updatedBy=actorUid;
       const before=Object.fromEntries(Object.keys(patch).filter(k=>k in old).map(k=>[k,old[k]]));
-      tx.update(ref,patch); tx.set(log,audit(actorUid,'shop.update','shop',payload.shopId,before,patch));
+      const after={...patch}; delete after.updatedAt;
+      tx.update(ref,patch); tx.set(log,audit(actorUid,'shop.update','shop',payload.shopId,before,after));
     }); return;
   }
   if(name==='adminUpdateAccountProfile'||name==='adminSetAccountStatus') {
@@ -39,7 +40,7 @@ export async function runSparkAdminAction(db,actorUid,name,payload) {
       const old=snap.data(); let patch,action,after;
       if(name==='adminUpdateAccountProfile') {
         const displayName=String(payload.displayName??'').trim(), phoneNumber=String(payload.phoneNumber??'').trim();
-        if(displayName.length<2||!/^\\+213[0-9]{9}$/.test(phoneNumber)) throw new Error('تحقق من الاسم ورقم الهاتف.');
+        if(displayName.length<2||!/^[+]213[0-9]{9}$/.test(phoneNumber)) throw new Error('تحقق من الاسم ورقم الهاتف.');
         patch={displayName,phoneNumber,updatedAt:serverTimestamp()}; action='account.profile.update'; after={displayName,phoneNumber};
       } else {
         const suspended=payload.suspended; if(typeof suspended!=='boolean') throw new Error('حالة التعليق غير صالحة.');
