@@ -927,3 +927,100 @@ test('expired private invitations cannot be read or redeemed by customers', asyn
     }
   }));
 });
+
+
+test('verified platform owner can update limited shop/profile fields and append immutable audit logs', async () => {
+  const owner = signedIn('platform-owner');
+  const target = signedIn('managed-customer');
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, 'admins/platform-owner'), { role: 'owner' });
+    await setDoc(doc(admin, 'profiles/managed-customer'), { ...profile('managed-customer'), role: 'customer' });
+    await setDoc(doc(admin, 'shops/shop-a'), {
+      ownerId: 'barber-1', name: 'Shop A', city: 'Oran', phone: '',
+      status: 'open', queueCapacity: 25, averageServiceMinutes: 20,
+    });
+  });
+  await assertSucceeds(updateDoc(doc(owner, 'shops/shop-a'), {
+    name: 'Updated Shop', status: 'suspended', updatedAt: serverTimestamp(), updatedBy: 'platform-owner',
+  }));
+  await assertFails(updateDoc(doc(owner, 'shops/shop-a'), { ownerId: 'platform-owner' }));
+  await assertSucceeds(updateDoc(doc(owner, 'profiles/managed-customer'), {
+    platformStatus: 'suspended', platformStatusUpdatedAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    suspendedAt: serverTimestamp(), suspendedBy: 'platform-owner',
+  }));
+  await assertFails(updateDoc(doc(target, 'profiles/managed-customer'), {
+    displayName: 'Should be blocked', updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(owner, 'shops/shop-a'), {
+    plan: 'monthly', subscriptionPlan: 'monthly', subscriptionStatus: 'trial',
+    trialEndsAt: Timestamp.fromMillis(Date.now() + 86400000),
+    subscriptionUpdatedAt: serverTimestamp(), subscriptionUpdatedBy: 'platform-owner',
+  }, { merge: true }));
+  const log = doc(owner, 'adminAuditLogs/spark-log-1');
+  await assertSucceeds(setDoc(log, {
+    actorUid: 'platform-owner', action: 'account.suspend', targetType: 'profile',
+    targetId: 'managed-customer', before: { platformStatus: 'active' },
+    after: { platformStatus: 'suspended' }, createdAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(log, { action: 'tampered' }));
+  await assertFails(deleteDoc(log));
+});
+
+test('platform owner can atomically cancel a reservation and preserve queue invariants', async () => {
+  const owner = signedIn('queue-platform-owner');
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, 'admins/queue-platform-owner'), { role: 'owner' });
+    await setDoc(doc(admin, 'shops/shop-a'), {
+      ownerId: 'barber-1', name: 'Shop A', status: 'open', queueCapacity: 25,
+    });
+    await setDoc(doc(admin, 'shops/shop-a/reservations/res-customer-1'), {
+      shopId: 'shop-a', customerId: 'customer-1', status: 'waiting', queueNumber: 1,
+    });
+    await setDoc(doc(admin, 'shops/shop-a/meta/queue'), { sequence: 1, activeCount: 1 });
+    await setDoc(doc(admin, 'shops/shop-a/publicQueue/res-customer-1'), {
+      queueNumber: 1, status: 'waiting',
+    });
+    await setDoc(doc(admin, 'activeReservations/customer-1'), {
+      shopId: 'shop-a', reservationId: 'res-customer-1', customerId: 'customer-1',
+    });
+  });
+  await assertSucceeds(runTransaction(owner, async tx => {
+    const r = doc(owner, 'shops/shop-a/reservations/res-customer-1');
+    const m = doc(owner, 'shops/shop-a/meta/queue');
+    const a = doc(owner, 'activeReservations/customer-1');
+    await tx.get(r); await tx.get(m);
+    tx.update(r, { status: 'cancelled', updatedBy: 'queue-platform-owner', updatedAt: serverTimestamp() });
+    tx.update(m, { activeCount: 0, lastTransitionReservationId: 'res-customer-1', updatedAt: serverTimestamp() });
+    tx.delete(a);
+    tx.delete(doc(owner, 'shops/shop-a/publicQueue/res-customer-1'));
+  }));
+});
+
+test('suspended users can read their own status but cannot use staff membership', async () => {
+  const suspended = signedIn('suspended-member');
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, 'profiles/suspended-member'), { ...profile('suspended-member'), platformStatus: 'suspended' });
+    await setDoc(doc(admin, 'shops/shop-a/members/suspended-member'), { uid: 'suspended-member', role: 'owner' });
+  });
+  await assertSucceeds(getDoc(doc(suspended, 'profiles/suspended-member')));
+  await assertFails(getDoc(doc(suspended, 'shops/shop-a')));
+});
+
+test('only the verified owner can append audit records', async () => {
+  const owner = signedIn('audit-owner'), outsider = signedIn('audit-outsider');
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'admins/audit-owner'), { role: 'owner' });
+  });
+  await assertSucceeds(setDoc(doc(owner, 'adminAuditLogs/owner-entry'), {
+    actorUid: 'audit-owner', action: 'shop.update', targetType: 'shop',
+    targetId: 'shop-a', before: {}, after: {}, createdAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(outsider, 'adminAuditLogs/outsider-entry'), {
+    actorUid: 'audit-outsider', action: 'shop.update', targetType: 'shop',
+    targetId: 'shop-a', before: {}, after: {}, createdAt: serverTimestamp(),
+  }));
+  await assertFails(getDoc(doc(outsider, 'adminAuditLogs/owner-entry')));
+});

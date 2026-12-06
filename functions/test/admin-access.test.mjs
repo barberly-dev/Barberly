@@ -47,12 +47,12 @@ test('provisioned owner can read only the dashboard datasets', async () => {
   await assertSucceeds(getDocs(collectionGroup(db, 'reservations')));
 });
 
-test('platform owners cannot read tenant-private invitations, memberships or queue pointers', async () => {
+test('platform owners can read queue counters but not tenant-private invitations, memberships or queue pointers', async () => {
   const db = signed('owner');
   await assertFails(getDoc(doc(db, 'shops/shop-a/members/barber')));
   await assertFails(getDoc(doc(db, 'shops/shop-a/members/customer')));
   await assertFails(getDoc(doc(db, 'shops/shop-a/invitations/private')));
-  await assertFails(getDoc(doc(db, 'shops/shop-a/meta/queue')));
+  await assertSucceeds(getDoc(doc(db, 'shops/shop-a/meta/queue')));
   await assertFails(getDoc(doc(db, 'shops/shop-a/publicQueue/r1')));
   await assertFails(getDoc(doc(db, 'activeReservations/customer')));
 });
