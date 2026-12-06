@@ -46,3 +46,8 @@ The live dashboard is hosted at `https://barberly-1f089.web.app`. Changes are bu
 ## CI cost controls
 
 Pull requests and normal pushes validate Dart formatting, static analysis, and Flutter tests without building APK artifacts. APK packaging and signature checks are reserved for a deliberate manual run of the Flutter CI workflow after the Firebase Android repository variables and release-signing secrets are available. This avoids repeated full Android builds during dashboard and rules reviews.
+
+
+## Dashboard maintenance (December 2026)
+
+The owner console displays audit timestamps from each audit record's `createdAt` field, filters accounts using their platform status as well as account role, and orders profile/shop lists by their creation timestamp. Accounts without an explicit suspension status are presented as active; this is a display default and does not modify stored records.
