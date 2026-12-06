@@ -27,6 +27,7 @@ service cloud.firestore {
     function platformActive() {
       return request.auth != null
         && (!exists(profilePath(request.auth.uid))
+          || !('platformStatus' in get(profilePath(request.auth.uid)).data)
           || get(profilePath(request.auth.uid)).data.platformStatus != 'suspended');
     }
 
@@ -341,7 +342,7 @@ service cloud.firestore {
       }
 
       match /meta/{metaId} {
-        allow get: if isMember(shopId) && metaId == 'queue';
+        allow get: if (isMember(shopId) || isAdmin()) && metaId == 'queue';
         allow list: if false;
         allow create: if signedIn() && platformActive()
           && metaId == 'queue'
