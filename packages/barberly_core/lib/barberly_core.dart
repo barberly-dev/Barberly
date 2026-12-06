@@ -480,6 +480,12 @@ class _ProfileGate extends StatelessWidget {
           if (snapshot.data!.exists && data['role'] != role) {
             return _RoleMismatchPage();
           }
+          if (snapshot.data!.exists && data['platformStatus'] == 'suspended') {
+            return const _InfoPage(
+              title: 'تم تعليق حسابك',
+              message: 'تم تعليق حسابك داخل منصة BARBERLY. لا يمكنك استعمال المحل أو الطابور حالياً. تواصل مع إدارة المنصة لمراجعة الحالة.',
+            );
+          }
           final name = data['displayName'] as String? ?? user.displayName ?? '';
           final phone = data['phoneNumber'] as String? ?? '';
           if (!snapshot.data!.exists ||

@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, query } from 'firebase/firestore';
+import { collection, collectionGroup, deleteField, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, Timestamp, writeBatch } from 'firebase/firestore';
 import { Activity, CalendarDays, ChevronLeft, ExternalLink, LayoutDashboard, LogOut, Menu, RefreshCw, Scissors, Search, ShieldCheck, Store, Users, X, AlertCircle, Download, CreditCard, BarChart3, Eye, Clock3, Database, FileText } from 'lucide-react';
-import { auth, db, callableFunctions, configured } from './firebase';
-import { httpsCallable } from 'firebase/functions';
+import { auth, db, configured } from './firebase';
 
 const pages = [
  ['home','نظرة عامة',LayoutDashboard],['shops','المحلات',Store],['users','الحسابات',Users],
@@ -12,7 +11,7 @@ const pages = [
 ];
 const fmtDate = v => { if(!v)return '—'; const d=typeof v.toDate==='function'?v.toDate():new Date(v); return Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat('ar-DZ',{dateStyle:'medium',timeStyle:'short'}).format(d); };
 const dateValue = v => { if(!v)return 0; const d=typeof v.toDate==='function'?v.toDate():new Date(v); return Number.isNaN(d.getTime())?0:d.getTime(); };
-const label = s => ({open:'مفتوح',closed:'مغلق',break:'استراحة',waiting:'في الانتظار',called:'تم النداء',serving:'قيد الخدمة',completed:'مكتمل',cancelled:'ملغى',skipped:'لم يحضر',barber:'حلاق',customer:'زبون',active:'نشط',trial:'تجريبي',expired:'منتهٍ',free:'مجاني',monthly:'شهري',yearly:'سنوي'}[s]||s||'—');
+const label = s => ({open:'مفتوح',closed:'مغلق',suspended:'معلّق',break:'استراحة',waiting:'في الانتظار',called:'تم النداء',serving:'قيد الخدمة',completed:'مكتمل',cancelled:'ملغى',skipped:'لم يحضر',barber:'حلاق',customer:'زبون',active:'نشط',trial:'تجريبي',expired:'منتهٍ',free:'مجاني',monthly:'شهري',yearly:'سنوي'}[s]||s||'—');
 const display = v => v===null||v===undefined||v===''?'—':typeof v==='object'?(v.toDate?fmtDate(v):JSON.stringify(v)):String(v);
 const csvCell = v => '"' + String(v??'').replaceAll('"','""') + '"';
 function downloadCsv(name, headers, rows) {
@@ -86,18 +85,87 @@ export default function App(){
  };
  useEffect(()=>{if(allowed)refresh();},[allowed]);
  const runAdminAction=async(name,payload)=>{
-  if(!callableFunctions){setError('خدمات الإدارة غير مهيأة.');return;}
+  if(!user?.uid){setError('انتهت جلسة المالك. سجّل الدخول مجدداً.');return;}
   setMutationBusy(true);setError('');
-  try{await httpsCallable(callableFunctions,name)(payload);await refresh();setDetail(null);}
-  catch(e){setError(e.message||'تعذر تنفيذ العملية الإدارية.');}
+  try{
+   let targetRef,patch={},auditAction='',targetType='',targetId='',before={},after={};
+   if(name==='adminUpdateShop'){
+    targetId=payload.shopId;targetType='shop';auditAction='shop.update';
+    patch={};
+    if(payload.name!==undefined){if(typeof payload.name!=='string'||payload.name.trim().length<2||payload.name.trim().length>80)throw new Error('اسم المحل يجب أن يكون بين حرفين و80 حرفاً.');patch.name=payload.name.trim();}
+    if(payload.city!==undefined){if(typeof payload.city!=='string'||payload.city.trim().length<2||payload.city.trim().length>80)throw new Error('اسم المدينة يجب أن يكون بين حرفين و80 حرفاً.');patch.city=payload.city.trim();}
+    if(payload.phone!==undefined){if(typeof payload.phone!=='string'||payload.phone.trim().length>24)throw new Error('رقم الهاتف غير صالح.');patch.phone=payload.phone.trim();}
+    if(payload.status!==undefined){if(!['open','closed','suspended'].includes(payload.status))throw new Error('حالة المحل غير مدعومة.');patch.status=payload.status;}
+    if(!Object.keys(patch).length)throw new Error('لم يتم تحديد أي تغيير.');
+    targetRef=doc(db,'shops',targetId);
+   }else if(name==='adminUpdateAccountProfile'){
+    targetId=payload.uid;targetType='profile';auditAction='account.profile.update';
+    if(targetId===user.uid)throw new Error('لا يمكن تعديل ملف حساب المالك من هذه الصفحة.');
+    if(typeof payload.displayName!=='string'||payload.displayName.trim().length<2||payload.displayName.trim().length>80)throw new Error('الاسم يجب أن يكون بين حرفين و80 حرفاً.');
+    if(typeof payload.phoneNumber!=='string'||!/^\+213[0-9]{9}$/.test(payload.phoneNumber.trim()))throw new Error('رقم الهاتف يجب أن يكون بالصيغة +213 متبوعاً بتسعة أرقام.');
+    patch={displayName:payload.displayName.trim(),phoneNumber:payload.phoneNumber.trim()};
+    targetRef=doc(db,'profiles',targetId);
+   }else if(name==='adminSetAccountStatus'){
+    targetId=payload.uid;targetType='profile';
+    if(targetId===user.uid)throw new Error('لا يمكنك تعليق حساب المالك الذي تستخدمه.');
+    if(typeof payload.suspended!=='boolean')throw new Error('حالة التعليق غير صالحة.');
+    auditAction=payload.suspended?'account.suspend':'account.reactivate';
+    patch={platformStatus:payload.suspended?'suspended':'active'};
+    if(payload.suspended){patch.suspendedAt=serverTimestamp();patch.suspendedBy=user.uid;}
+    else{patch.suspendedAt=deleteField();patch.suspendedBy=deleteField();}
+    targetRef=doc(db,'profiles',targetId);
+   }else if(name==='adminUpdateSubscription'){
+    targetId=payload.shopId;targetType='shop';auditAction='subscription.update';
+    if(!['free','monthly','yearly'].includes(payload.plan))throw new Error('خطة الاشتراك غير معروفة.');
+    if(!['active','trial','expired','cancelled'].includes(payload.status))throw new Error('حالة الاشتراك غير معروفة.');
+    if(payload.status==='trial'&&!payload.trialEndsAtMillis)throw new Error('حدد تاريخ نهاية الفترة التجريبية.');
+    if(payload.status==='active'&&payload.plan!=='free'&&!payload.subscriptionEndsAtMillis)throw new Error('حدد تاريخ نهاية الاشتراك.');
+    const trial=payload.trialEndsAtMillis?Timestamp.fromMillis(payload.trialEndsAtMillis):null;
+    const end=payload.subscriptionEndsAtMillis?Timestamp.fromMillis(payload.subscriptionEndsAtMillis):null;
+    patch={subscriptionStatus:payload.status,plan:payload.plan,subscriptionPlan:payload.plan,
+     trialEndsAt:trial||deleteField(),subscriptionEndsAt:end||deleteField(),
+     subscriptionUpdatedAt:serverTimestamp(),subscriptionUpdatedBy:user.uid};
+    after={subscriptionStatus:payload.status,plan:payload.plan,
+     trialEndsAtMillis:trial?.toMillis()??null,subscriptionEndsAtMillis:end?.toMillis()??null};
+    targetRef=doc(db,'shops',targetId);
+   }else if(name==='adminTransitionReservation'){
+    throw new Error('تغيير حالة الدور غير متاح من لوحة المالك المجانية؛ استخدم تطبيق الحلاق حتى تبقى عدادات الطابور والحجز متزامنة.');
+   }else{
+    throw new Error('هذا الإجراء غير مدعوم.');
+   }
+   const snapshot=await getDoc(targetRef);
+   if(!snapshot.exists())throw new Error('السجل المطلوب غير موجود.');
+   const current=snapshot.data();
+   if(name==='adminSetAccountStatus'&&!['barber','customer'].includes(current.role))throw new Error('لا يمكن تعليق هذا النوع من الحسابات.');
+   if(name==='adminUpdateAccountProfile'&&!['barber','customer'].includes(current.role))throw new Error('نوع الحساب غير قابل للتعديل.');
+   if(name==='adminUpdateSubscription'){
+    before={subscriptionStatus:current.subscriptionStatus??null,plan:current.plan??current.subscriptionPlan??null,
+     trialEndsAtMillis:current.trialEndsAt?.toMillis?.()??null,
+     subscriptionEndsAtMillis:current.subscriptionEndsAt?.toMillis?.()??null};
+   }else{
+    for(const key of Object.keys(patch)){
+     if(key==='suspendedAt'||key==='suspendedBy')continue;
+     before[key]=current[key]??null;after[key]=patch[key];
+    }
+   }
+   patch.updatedAt=serverTimestamp();patch.updatedBy=user.uid;
+   const auditRef=doc(collection(db,'adminAuditLogs'));
+   const batch=writeBatch(db);
+   batch.update(targetRef,patch);
+   batch.set(auditRef,{actorUid:user.uid,action:auditAction,targetType,targetId,before,after,createdAt:serverTimestamp()});
+   await batch.commit();
+   await refresh();
+   if(page==='audit')await refreshAuditLogs();
+   setDetail(null);
+  }catch(e){setError(e.message||'تعذر تنفيذ العملية الإدارية.');}
   finally{setMutationBusy(false);}
  };
  const refreshAuditLogs=async()=>{
-  if(!callableFunctions)return;
+  if(!allowed)return;
   setAuditLoading(true);setError('');
   try{
-   const response=await httpsCallable(callableFunctions,'adminListAuditLogs')({limit:100});
-   setAuditLogs(response.data?.logs||[]);
+   const snapshot=await getDocs(query(collection(db,'adminAuditLogs'),orderBy('createdAt','desc'),limit(100)));
+   setAuditLogs(snapshot.docs.map(entry=>{const row=entry.data();return {...row,id:entry.id,createdAtMillis:row.createdAt?.toMillis?.()??null};}));
   }catch(e){setError('تعذر تحميل سجل العمليات: '+(e.message||'خطأ غير معروف'));}
   finally{setAuditLoading(false);}
  };
@@ -150,7 +218,7 @@ export default function App(){
     {page==='reports'&&<Reports data={data} stats={stats}/>}
     {page==='audit'&&<AuditLogs rows={auditLogs} loading={auditLoading} onRefresh={refreshAuditLogs}/>}
     {page==='updates'&&<><div className="page-title"><div><small>قناة الإصدارات</small><h1>تحديثات التطبيقات</h1><p>الوصول إلى الإصدارات المنشورة لكل تطبيق.</p></div></div><div className="update-cards"><a href="https://github.com/barberly-dev/BARBERLY-Updates/releases" target="_blank" rel="noreferrer"><Scissors/><b>تطبيق الحلاق</b><span>فتح قناة الإصدارات <ExternalLink size={15}/></span></a><a href="https://github.com/barberly-dev/BARBERLY-Updates/releases" target="_blank" rel="noreferrer"><Users/><b>تطبيق الزبون</b><span>فتح قناة الإصدارات <ExternalLink size={15}/></span></a></div><div className="note"><ShieldCheck/><p>تعرض هذه الصفحة قناة الإصدارات. نشر إصدار جديد يتم عبر مسار GitHub Actions المعتمد، ولا تنشر اللوحة ملفات APK مباشرة.</p></div></>}
-    {page==='system'&&<><div className="page-title"><div><small>المراقبة التقنية</small><h1>حالة النظام والاتصال</h1><p>معلومات الاتصال ومصدر البيانات وآخر مزامنة.</p></div></div><div className="system-grid"><Info icon={ShieldCheck} title="مصادقة المالك" value="متحقق" note="البريد مؤكد وسجل admins/{UID} يحمل role = owner"/><Info icon={Database} title="قاعدة البيانات" value="Firestore" note="المشروع الحالي barberly-1f089 · europe-west1"/><Info icon={Clock3} title="آخر مزامنة" value={synced?fmtDate(synced):'لم تتم'} note="المزامنة يدوية عبر زر التحديث"/><Info icon={FileText} title="حدود القراءة" value="1000 / 500 / 500" note="حسابات / محلات / حجوزات في كل مزامنة"/></div><div className="note"><ShieldCheck/><p>تُنفّذ عمليات المالك الحساسة عبر Cloud Functions بعد التحقق من البريد المؤكد وسجل المالك، مع سجل تدقيق لكل تغيير. لا توجد صلاحية كتابة عامة في المتصفح.</p></div></>}
+    {page==='system'&&<><div className="page-title"><div><small>المراقبة التقنية</small><h1>حالة النظام والاتصال</h1><p>معلومات الاتصال ومصدر البيانات وآخر مزامنة.</p></div></div><div className="system-grid"><Info icon={ShieldCheck} title="مصادقة المالك" value="متحقق" note="البريد مؤكد وسجل admins/{UID} يحمل role = owner"/><Info icon={Database} title="قاعدة البيانات" value="Firestore" note="المشروع الحالي barberly-1f089 · europe-west1"/><Info icon={Clock3} title="آخر مزامنة" value={synced?fmtDate(synced):'لم تتم'} note="المزامنة يدوية عبر زر التحديث"/><Info icon={FileText} title="حدود القراءة" value="1000 / 500 / 500" note="حسابات / محلات / حجوزات في كل مزامنة"/></div><div className="note"><ShieldCheck/><p>تُنفّذ تعديلات المالك المحددة مباشرة عبر دفعات Firestore، وتتحقق القواعد من حساب المالك والحقول المسموح بها. لا تُفتح صلاحية كتابة عامة، ولا تُعطّل هذه الإجراءات حساب Firebase Authentication.</p></div></>}
     <footer>BARBERLY · لوحة الإدارة المركزية <span>لوحة المالك · 2.0.0</span></footer>
    </section>
   </main>
@@ -195,7 +263,7 @@ function AuditLogs({rows,loading,onRefresh}){
   'account.profile.update':'تعديل بيانات حساب'
  };
  return <>
-  <div className="page-title"><div><small>الأمان والمساءلة</small><h1>سجل العمليات الإدارية</h1><p>آخر التغييرات التي نفذها مالك المنصة عبر الوظائف الخادمية الموثوقة.</p></div><div className="title-actions"><b>{rows.length} سجل محمّل</b><button className="export" disabled={loading} onClick={onRefresh}><RefreshCw size={15}/> {loading?'جارٍ التحديث…':'تحديث السجل'}</button></div></div>
+  <div className="page-title"><div><small>الأمان والمساءلة</small><h1>سجل العمليات الإدارية</h1><p>سجل العمليات التي نفذتها لوحة المالك. السجلات لا يمكن تعديلها أو حذفها من الواجهة.</p></div><div className="title-actions"><b>{rows.length} سجل محمّل</b><button className="export" disabled={loading} onClick={onRefresh}><RefreshCw size={15}/> {loading?'جارٍ التحديث…':'تحديث السجل'}</button></div></div>
   <div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>الإجراء</th><th>نوع السجل</th><th>معرّف الهدف</th><th>المنفّذ</th><th>التفاصيل</th></tr></thead><tbody>
    {rows.map(row=><tr key={row.id}><td>{row.createdAtMillis?fmtDate(new Date(row.createdAtMillis)):'—'}</td><td>{actionNames[row.action]||row.action||'—'}</td><td>{row.targetType||'—'}</td><td>{row.targetId||'—'}</td><td>{row.actorUid||'—'}</td><td><details><summary>قبل / بعد</summary><pre className="audit-json">{JSON.stringify({before:row.before,after:row.after},null,2)}</pre></details></td></tr>)}
   </tbody></table>{loading&&!rows.length?<div className="empty">جارٍ تحميل سجل العمليات…</div>:!rows.length?<div className="empty">لا توجد عمليات إدارية مسجلة بعد.</div>:null}</div>
@@ -235,15 +303,15 @@ function Detail({item,onClose,onAction,busy}){
   <section className="detail-panel"><div className="detail-head"><div><small>تفاصيل وإجراءات آمنة</small><h2>{item.kind||'تفاصيل'}</h2></div><button className="icon-btn" onClick={onClose} disabled={busy}><X/></button></div>
    <div className="detail-list">{Object.entries(item).filter(([k])=>k!=='kind').map(([k,v])=><div key={k}><span>{k}</span><b>{k.toLowerCase().includes('date')||k.endsWith('At')||k.toLowerCase().includes('end')?fmtDate(v):display(v)}</b></div>)}</div>
    {(isShop)&&<div className="detail-actions"><b>إدارة المحل</b><button className="export" disabled={busy} onClick={changeShop}>تعديل البيانات</button><button className="export" disabled={busy} onClick={()=>action('adminUpdateShop',{shopId,status:'open'})}>فتح المحل</button><button className="export" disabled={busy} onClick={()=>action('adminUpdateShop',{shopId,status:'closed'})}>إغلاق المحل</button><button className="export" disabled={busy} onClick={()=>action('adminUpdateShop',{shopId,status:'suspended'})}>تعليق المحل</button></div>}
-   {isAccount&&<div className="detail-actions"><b>إدارة الحساب</b><button className="export" disabled={busy} onClick={changeAccount}>تعديل الاسم والهاتف</button><button className="export" disabled={busy} onClick={()=>{if(window.confirm(suspended?'إعادة تفعيل هذا الحساب؟':'تعليق هذا الحساب ومنعه من تسجيل الدخول؟'))action('adminSetAccountStatus',{uid,suspended:!suspended});}}>{suspended?'إعادة تفعيل الحساب':'تعليق الحساب'}</button></div>}
-   {isReservation&&<div className="detail-actions"><b>إدارة الحجز والطابور</b>{['called','serving','completed','cancelled','skipped'].map(status=><button key={status} className="export" disabled={busy||['completed','cancelled','skipped'].includes(item.status)} onClick={()=>{if(window.confirm('تأكيد تغيير حالة الحجز إلى '+label(status)+'؟'))action('adminTransitionReservation',{shopId:item.shopId,reservationId,status});}}>{label(status)}</button>)}</div>}
+   {isAccount&&<div className="detail-actions"><b>إدارة الحساب</b><button className="export" disabled={busy} onClick={changeAccount}>تعديل الاسم والهاتف</button><button className="export" disabled={busy} onClick={()=>{if(window.confirm(suspended?'إعادة تفعيل هذا الحساب داخل BARBERLY؟':'تعليق هذا الحساب داخل BARBERLY؟ سيبقى تسجيل الدخول إلى Firebase متاحاً لكن ستُمنع بيانات المحل والطابور.'))action('adminSetAccountStatus',{uid,suspended:!suspended});}}>{suspended?'إعادة تفعيل الحساب':'تعليق الحساب'}</button></div>}
+   {isReservation&&<div className="note"><ShieldCheck/><p>تغيير حالة الدور يحدّث الحجز والطابور والمرجع النشط معاً. لذلك يبقى هذا الإجراء داخل تطبيق الحلاق، ولا تسمح لوحة المالك المجانية بتعديل حالة الحجز مباشرة.</p></div>}
    {item.kind==='اشتراك محل'&&<div className="detail-actions"><b>إدارة الاشتراك</b><button className="export" disabled={busy} onClick={changeSubscription}>تعديل الخطة والفترة</button></div>}
    {busy&&<p className="detail-foot">جارٍ تنفيذ العملية وتحديث البيانات…</p>}
-   {!busy&&<p className="detail-foot">تُسجل العمليات الإدارية في سجل تدقيق خاص، ولا يمكن تغيير صلاحية المالك من هذه اللوحة.</p>}
+   {!busy&&<p className="detail-foot">تُحفظ العملية وسجلها في دفعة واحدة. السجل مخصص للمراجعة الداخلية وليس توقيعاً خادمياً مستقلاً.</p>}
   </section>
  </div>;
 }
 function SearchBox({value,onChange,placeholder='ابحث في السجلات…'}){return <div className="search"><Search size={18}/><input value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder}/></div>}
-function Pill({value}){const good=['open','completed','barber','active'].includes(value);const bad=['closed','cancelled','skipped','expired'].includes(value);return <span className={'pill '+(good?'good':bad?'bad':'neutral')}>{label(value)}</span>}
+function Pill({value}){const good=['open','completed','barber','active'].includes(value);const bad=['closed','suspended','cancelled','skipped','expired'].includes(value);return <span className={'pill '+(good?'good':bad?'bad':'neutral')}>{label(value)}</span>}
 function Info({icon:Icon,title,value,note}){return <article className="info-card"><Icon size={21}/><span>{title}</span><b>{value}</b><small>{note}</small></article>}
 function Setup(){return <div className="login"><div className="setup"><div className="logo"><Scissors/> BARBERLY</div><h1>إعداد لوحة الإدارة</h1><p>سجّل تطبيق Web في Firebase ثم أضف إعداداته إلى ملف admin/.env. ستجد خطوات الإعداد في admin/README.md.</p></div></div>}

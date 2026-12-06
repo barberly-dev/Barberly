@@ -82,6 +82,63 @@ function profile(uid, phoneNumber = '+213551234567') {
   };
 }
 
+test('suspended users can read only their own profile and lose shop/queue access', async () => {
+  const customer = signedIn('customer-1');
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'profiles/customer-1'), {
+      ...profile('customer-1'), platformStatus: 'suspended',
+    });
+  });
+  await assertSucceeds(getDoc(doc(customer, 'profiles/customer-1')));
+  await assertFails(getDoc(doc(customer, 'shops/shop-a')));
+  await assertFails(getDoc(doc(customer, 'shops/shop-a/reservations/res-customer-1')));
+  await assertFails(getDoc(doc(customer, 'activeReservations/customer-1')));
+  await assertFails(updateDoc(doc(customer, 'profiles/customer-1'), {
+    displayName: 'Suspended Edit', updatedAt: serverTimestamp(),
+  }));
+});
+
+test('owner can change approved platform fields and append immutable audit records, but cannot mutate queue state', async () => {
+  const owner = signedIn('platform-owner');
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'admins/platform-owner'), { role: 'owner' });
+    await setDoc(doc(db, 'profiles/customer-1'), profile('customer-1'));
+    await setDoc(doc(db, 'shops/shop-a/meta/queue'), { sequence: 2, activeCount: 1 });
+  });
+  await assertSucceeds(updateDoc(doc(owner, 'profiles/customer-1'), {
+    displayName: 'Customer Updated', phoneNumber: '+213551234567',
+    platformStatus: 'suspended', suspendedAt: serverTimestamp(),
+    suspendedBy: 'platform-owner', updatedAt: serverTimestamp(), updatedBy: 'platform-owner',
+  }));
+  await assertSucceeds(updateDoc(doc(owner, 'shops/shop-a'), {
+    name: 'Owner Edited Shop', city: 'Oran', phone: '+213550000000', status: 'suspended',
+    subscriptionStatus: 'trial', plan: 'monthly', subscriptionPlan: 'monthly',
+    trialEndsAt: Timestamp.fromMillis(Date.now() + 86400000),
+    subscriptionEndsAt: Timestamp.fromMillis(Date.now() + 30 * 86400000),
+    subscriptionUpdatedAt: serverTimestamp(), subscriptionUpdatedBy: 'platform-owner',
+    updatedAt: serverTimestamp(), updatedBy: 'platform-owner',
+  }));
+  await assertSucceeds(setDoc(doc(owner, 'adminAuditLogs/owner-log'), {
+    actorUid: 'platform-owner', action: 'account.suspend', targetType: 'profile',
+    targetId: 'customer-1', before: { platformStatus: 'active' },
+    after: { platformStatus: 'suspended' }, createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDocs(collection(owner, 'adminAuditLogs')));
+  await assertFails(updateDoc(doc(owner, 'adminAuditLogs/owner-log'), { action: 'forged.action' }));
+  await assertFails(deleteDoc(doc(owner, 'adminAuditLogs/owner-log')));
+  await assertFails(updateDoc(doc(owner, 'shops/shop-a/reservations/res-customer-1'), {
+    status: 'called', updatedBy: 'platform-owner',
+  }));
+  await assertFails(updateDoc(doc(owner, 'profiles/platform-owner'), {
+    platformStatus: 'suspended', updatedAt: serverTimestamp(), updatedBy: 'platform-owner',
+  }));
+  await assertFails(setDoc(doc(owner, 'adminAuditLogs/forged'), {
+    actorUid: 'not-the-owner', action: 'account.suspend', targetType: 'profile',
+    targetId: 'customer-1', before: {}, after: {}, createdAt: serverTimestamp(),
+  }));
+});
+
 test('a user can create and update only their own limited profile fields', async () => {
   const alice = signedIn('alice');
   await assertSucceeds(setDoc(doc(alice, 'profiles/alice'), profile('alice')));
