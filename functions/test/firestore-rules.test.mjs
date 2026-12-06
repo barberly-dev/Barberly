@@ -103,6 +103,7 @@ test('owner can change approved platform fields and append immutable audit recor
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await setDoc(doc(db, 'admins/platform-owner'), { role: 'owner' });
+    await setDoc(doc(db, 'profiles/platform-owner'), profile('platform-owner'));
     await setDoc(doc(db, 'profiles/customer-1'), profile('customer-1'));
     await setDoc(doc(db, 'shops/shop-a/meta/queue'), { sequence: 2, activeCount: 1 });
   });
