@@ -537,7 +537,8 @@ service cloud.firestore {
     }
 
     match /admins/{uid} {
-      allow get: if self(uid);
+      // Owners must have a verified email before reading their owner grant.
+      allow get: if self(uid) && request.auth.token.email_verified == true;
       allow list, create, update, delete: if false;
     }
 
