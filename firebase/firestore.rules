@@ -2,7 +2,551 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
-      return request.auth != null && request.auth.token.email_verified == true;
+      // BARBERLY accounts are checked by the barber in person; no email/SMS
+      // verification is required to create or use an account.
+      return request.auth != null;
+    }
+
+    function phonePasswordAccount() {
+      return request.auth.token.email is string
+        && request.auth.token.email.matches(
+          '^phone_213[0-9]{9}@phone\\.barberly\\.invalid
+
+    // Only project-owner-provisioned records grant platform administration.
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'owner';
+    }
+
+    function self(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function profilePath(uid) {
+      return /databases/$(database)/documents/profiles/$(uid);
+    }
+
+    // Suspended users can read their own profile, but cannot use platform services.
+    function platformUser() {
+      return signedIn()
+        && (!exists(profilePath(request.auth.uid))
+          || !('platformStatus' in get(profilePath(request.auth.uid)).data)
+          || get(profilePath(request.auth.uid)).data.platformStatus == 'active');
+    }
+
+    function shopPath(shopId) {
+      return /databases/$(database)/documents/shops/$(shopId);
+    }
+
+    // Subscription expiry is enforced by Firestore itself, not only by client UI.
+    function subscriptionActive(shopId) {
+      let shop = get(shopPath(shopId)).data;
+      return ('subscriptionStatus' in shop) && (
+        (shop.subscriptionStatus == 'trial' && (
+          ('trialEndsAt' in shop && shop.trialEndsAt is timestamp
+            && shop.trialEndsAt > request.time)
+          || (!('trialEndsAt' in shop) && 'trialStartedAt' in shop
+            && shop.trialStartedAt is timestamp
+            && shop.trialStartedAt + duration.value(14, 'd') > request.time)
+        ))
+        || (shop.subscriptionStatus == 'active'
+          && ('plan' in shop) && shop.plan in ['monthly', 'yearly']
+          && 'subscriptionEndsAt' in shop && shop.subscriptionEndsAt is timestamp
+          && shop.subscriptionEndsAt > request.time)
+      );
+    }
+
+    function memberPath(shopId, uid) {
+      return /databases/$(database)/documents/shops/$(shopId)/members/$(uid);
+    }
+
+    function invitationPath(shopId, token) {
+      return /databases/$(database)/documents/shops/$(shopId)/invitations/$(token);
+    }
+
+    function reservationPath(shopId, reservationId) {
+      return /databases/$(database)/documents/shops/$(shopId)/reservations/$(reservationId);
+    }
+
+    function metaPath(shopId) {
+      return /databases/$(database)/documents/shops/$(shopId)/meta/queue;
+    }
+
+    function activePath(uid) {
+      return /databases/$(database)/documents/activeReservations/$(uid);
+    }
+
+    function isMember(shopId) {
+      return platformUser() && exists(memberPath(shopId, request.auth.uid));
+    }
+
+    function isStaff(shopId) {
+      return isMember(shopId) &&
+        get(memberPath(shopId, request.auth.uid)).data.role in ['owner', 'staff'];
+    }
+
+    function validProfile(uid) {
+      return request.resource.data.uid == uid
+        && validProfileEmail()
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.phoneNumber is string
+        && request.resource.data.phoneNumber.size() == 13
+        && request.resource.data.phoneNumber.matches('^\\+213[0-9]{9}$')
+        && request.resource.data.role in ['customer', 'barber'];
+    }
+
+    function validShopLink(uid) {
+      let shopId = request.resource.data.shopId;
+      let member = getAfter(memberPath(shopId, uid)).data;
+      return shopId is string
+        && member.uid == uid
+        && (
+          (request.resource.data.role == 'barber'
+            && member.role == 'owner'
+            && getAfter(shopPath(shopId)).data.ownerId == uid)
+          ||
+          (request.resource.data.role == 'customer'
+            && member.role == 'customer'
+            && member.invitationId is string
+            && getAfter(invitationPath(shopId, member.invitationId)).data.used == true
+            && getAfter(invitationPath(shopId, member.invitationId)).data.usedBy == uid)
+        );
+    }
+
+    function validQueueIncrement(shopId) {
+      let reservationId = request.resource.data.lastReservationId;
+      let reservation = getAfter(reservationPath(shopId, reservationId)).data;
+      let capacity = get(shopPath(shopId)).data.queueCapacity;
+      return reservationId is string
+        && reservation.shopId == shopId
+        && reservation.status == 'waiting'
+        && reservation.queueNumber is int
+        && reservation.queueNumber > 0
+        // A queue increment must accompany creation of this exact reservation.
+        // Reusing an existing waiting reservation would let a client inflate counters.
+        && !exists(reservationPath(shopId, reservationId))
+        && existsAfter(reservationPath(shopId, reservationId))
+        && reservation.queueNumber == request.resource.data.sequence
+        && resource.data.sequence is int
+        && resource.data.sequence >= 0
+        && request.resource.data.sequence is int
+        && request.resource.data.sequence == resource.data.sequence + 1
+        && resource.data.activeCount is int
+        && resource.data.activeCount >= 0
+        && request.resource.data.activeCount is int
+        && request.resource.data.activeCount == resource.data.activeCount + 1
+        && capacity is int
+        && capacity > 0
+        && capacity <= 1000
+        && resource.data.activeCount < capacity
+        && request.resource.data.activeCount <= capacity;
+    }
+
+    function validActiveReservationRemoval(shopId, reservationId, customerId) {
+      return customerId == null
+        || (customerId is string
+          && customerId.size() > 0
+          && exists(activePath(customerId))
+          && get(activePath(customerId)).data.shopId == shopId
+          && get(activePath(customerId)).data.customerId == customerId
+          && get(activePath(customerId)).data.reservationId == reservationId
+          && !existsAfter(activePath(customerId)));
+    }
+
+    function validQueueDecrement(shopId) {
+      let reservationId = request.resource.data.lastTransitionReservationId;
+      let before = get(reservationPath(shopId, reservationId)).data;
+      let after = getAfter(reservationPath(shopId, reservationId)).data;
+      return reservationId is string
+        && before.status in ['waiting', 'called', 'serving']
+        && after.status in ['completed', 'cancelled', 'skipped']
+        && resource.data.sequence is int
+        && resource.data.sequence >= 0
+        && request.resource.data.sequence is int
+        && request.resource.data.sequence == resource.data.sequence
+        && validActiveReservationRemoval(shopId, reservationId, before.customerId)
+        // Never allow a terminal transition to make the queue count negative.
+        && resource.data.activeCount is int
+        && resource.data.activeCount > 0
+        && request.resource.data.activeCount is int
+        && request.resource.data.activeCount == resource.data.activeCount - 1;
+    }
+
+    function validTransition(current, next) {
+      return (current == 'waiting' && next in ['called', 'cancelled', 'skipped'])
+        || (current == 'called' && next in ['serving', 'cancelled', 'skipped'])
+        || (current == 'serving' && next == 'completed');
+    }
+
+    // Version metadata is visible only to verified app users; clients cannot publish.
+    match /appUpdates/{appId} {
+      allow get: if signedIn() && appId in ['barber', 'customer'];
+      allow list, create, update, delete: if false;
+    }
+
+    match /profiles/{uid} {
+      allow get: if self(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if self(uid)
+        && validProfile(uid)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'phoneNumber', 'role', 'createdAt', 'updatedAt'
+        ]);
+      allow update: if (
+        self(uid) && platformUser()
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role
+        && validProfileEmail()
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.phoneNumber is string
+        && request.resource.data.phoneNumber.size() == 13
+        && request.resource.data.phoneNumber.matches('^\\+213[0-9]{9}$')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'email', 'phoneNumber', 'updatedAt', 'shopId', 'shopName'
+        ])
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['shopId', 'shopName'])
+          || (!('shopId' in resource.data) && validShopLink(uid))
+        )
+      ) || (
+        isAdmin() && uid != request.auth.uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'phoneNumber', 'platformStatus', 'updatedAt'
+        ])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['displayName'])
+          || (request.resource.data.displayName is string
+            && request.resource.data.displayName.size() >= 2
+            && request.resource.data.displayName.size() <= 80))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['phoneNumber'])
+          || (request.resource.data.phoneNumber is string
+            && request.resource.data.phoneNumber.matches('^\\+213[0-9]{9}$')))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['platformStatus'])
+          || request.resource.data.platformStatus in ['active', 'suspended'])
+      );
+      allow delete: if false;
+    }
+
+    match /shops/{shopId} {
+      allow get: if isMember(shopId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if platformUser()
+        && get(profilePath(request.auth.uid)).data.role == 'barber'
+        && !('shopId' in get(profilePath(request.auth.uid)).data)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.subscriptionStatus == 'trial'
+        && request.resource.data.plan == 'free'
+        && request.resource.data.trialStartedAt == request.time
+        && request.resource.data.name is string
+        && request.resource.data.city is string
+        && getAfter(memberPath(shopId, request.auth.uid)).data.role == 'owner'
+        && getAfter(profilePath(request.auth.uid)).data.shopId == shopId
+        && getAfter(metaPath(shopId)).data.sequence == 0
+        && getAfter(metaPath(shopId)).data.activeCount == 0;
+      allow update: if (
+        isStaff(shopId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'averageServiceMinutes', 'updatedAt', 'updatedBy'
+        ])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['status'])
+          || request.resource.data.status in ['open', 'closed'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['averageServiceMinutes'])
+          || (request.resource.data.averageServiceMinutes is int
+            && request.resource.data.averageServiceMinutes >= 5
+            && request.resource.data.averageServiceMinutes <= 120))
+        && request.resource.data.updatedBy == request.auth.uid
+      ) || (
+        isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'city', 'phone', 'status', 'averageServiceMinutes',
+          'plan', 'subscriptionStatus', 'trialEndsAt', 'subscriptionEndsAt',
+          'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.updatedBy == request.auth.uid
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name'])
+          || (request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 100))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['city'])
+          || (request.resource.data.city is string && request.resource.data.city.size() >= 2 && request.resource.data.city.size() <= 100))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['phone'])
+          || (request.resource.data.phone is string && request.resource.data.phone.size() <= 24))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['status'])
+          || request.resource.data.status in ['open', 'closed'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['averageServiceMinutes'])
+          || (request.resource.data.averageServiceMinutes is int && request.resource.data.averageServiceMinutes >= 5 && request.resource.data.averageServiceMinutes <= 120))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan'])
+          || request.resource.data.plan in ['free', 'monthly', 'yearly'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['subscriptionStatus'])
+          || request.resource.data.subscriptionStatus in ['trial', 'active', 'expired', 'cancelled'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['trialEndsAt'])
+          || request.resource.data.trialEndsAt == null || request.resource.data.trialEndsAt is timestamp)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['subscriptionEndsAt'])
+          || request.resource.data.subscriptionEndsAt == null || request.resource.data.subscriptionEndsAt is timestamp)
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'plan', 'subscriptionStatus', 'trialEndsAt', 'subscriptionEndsAt'
+          ])
+          || (
+            (request.resource.data.subscriptionStatus == 'trial'
+              && request.resource.data.plan in ['free', 'monthly', 'yearly']
+              && (request.resource.data.trialEndsAt is timestamp
+                && request.resource.data.trialEndsAt > request.time))
+            || (request.resource.data.subscriptionStatus == 'active'
+              && request.resource.data.plan in ['monthly', 'yearly']
+              && request.resource.data.subscriptionEndsAt is timestamp
+              && request.resource.data.subscriptionEndsAt > request.time)
+            || request.resource.data.subscriptionStatus in ['expired', 'cancelled']
+          )
+        )
+      );
+      allow delete: if false;
+
+      match /members/{memberId} {
+        allow get: if self(memberId) || isStaff(shopId);
+        allow list: if isStaff(shopId);
+        allow create: if self(memberId)
+          && request.resource.data.uid == memberId
+          && (
+            (request.resource.data.role == 'owner'
+              && getAfter(shopPath(shopId)).data.ownerId == memberId
+              && getAfter(profilePath(memberId)).data.shopId == shopId)
+            ||
+            (request.resource.data.role == 'customer'
+              && request.resource.data.invitationId is string
+              && getAfter(profilePath(memberId)).data.role == 'customer'
+              && !('shopId' in get(profilePath(memberId)).data)
+              && getAfter(profilePath(memberId)).data.shopId == shopId
+              && getAfter(invitationPath(shopId, request.resource.data.invitationId)).data.used == true
+              && getAfter(invitationPath(shopId, request.resource.data.invitationId)).data.usedBy == memberId)
+          );
+        allow update, delete: if false;
+      }
+
+      match /invitations/{token} {
+        // Staff can read their own invitation while finalizing its server-based expiry.
+        // Customers can read only a finalized, unused invitation that is still valid.
+        allow get: if isStaff(shopId)
+          || (platformUser()
+            && get(profilePath(request.auth.uid)).data.role == 'customer'
+            && !('shopId' in get(profilePath(request.auth.uid)).data)
+            && resource.data.used == false
+            && ('expiresAt' in resource.data)
+            && resource.data.expiresAt is timestamp
+            && resource.data.expiresAt > request.time);
+        allow list: if false;
+        // Create with a server timestamp first; the owner then finalizes expiry from
+        // that trusted timestamp, avoiding dependence on the phone's local clock.
+        allow create: if isStaff(shopId)
+          && request.resource.data.shopId == shopId
+          && request.resource.data.shopName is string
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.used == false
+          && !('expiresAt' in request.resource.data)
+          && request.resource.data.keys().hasOnly([
+            'shopId', 'shopName', 'createdBy', 'createdAt', 'used'
+          ]);
+        allow update: if (
+          isStaff(shopId)
+          && resource.data.used == false
+          && !('expiresAt' in resource.data)
+          && resource.data.createdAt is timestamp
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['expiresAt'])
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt == resource.data.createdAt + duration.value(15, 'm')
+          && request.resource.data.expiresAt > request.time
+        ) || (
+          platformUser()
+          && get(profilePath(request.auth.uid)).data.role == 'customer'
+          && !('shopId' in get(profilePath(request.auth.uid)).data)
+          && resource.data.used == false
+          && ('expiresAt' in resource.data)
+          && resource.data.expiresAt > request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'used', 'usedBy', 'usedAt'
+          ])
+          && request.resource.data.used == true
+          && request.resource.data.usedBy == request.auth.uid
+          && request.resource.data.usedAt == request.time
+          && getAfter(memberPath(shopId, request.auth.uid)).data.invitationId == token
+          && getAfter(profilePath(request.auth.uid)).data.shopId == shopId
+        );
+        allow delete: if false;
+      }
+
+      match /meta/{metaId} {
+        // Platform owners may read queue metadata only to reconcile audited reservation transitions.
+        allow get: if (isMember(shopId) || isAdmin()) && metaId == 'queue';
+        allow list: if false;
+        allow create: if platformUser()
+          && metaId == 'queue'
+          && getAfter(shopPath(shopId)).data.ownerId == request.auth.uid
+          && request.resource.data.sequence == 0
+          && request.resource.data.activeCount == 0;
+        allow update: if (platformUser() || isAdmin())
+          && metaId == 'queue'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'sequence', 'activeCount', 'lastReservationId',
+            'lastTransitionReservationId', 'updatedAt'
+          ])
+          && (validQueueIncrement(shopId) || validQueueDecrement(shopId));
+        allow delete: if false;
+      }
+
+      match /publicQueue/{reservationId} {
+        // This collection contains only queue number and status, never names or phone numbers.
+        allow get, list: if isMember(shopId);
+        allow create: if platformUser()
+          && getAfter(reservationPath(shopId, reservationId)).data.queueNumber == request.resource.data.queueNumber
+          && getAfter(reservationPath(shopId, reservationId)).data.status == request.resource.data.status
+          && request.resource.data.keys().hasOnly(['queueNumber', 'status', 'updatedAt'])
+          && (isStaff(shopId)
+            || getAfter(reservationPath(shopId, reservationId)).data.customerId == request.auth.uid);
+        allow update: if (isStaff(shopId) || isAdmin())
+          && getAfter(reservationPath(shopId, reservationId)).data.queueNumber == request.resource.data.queueNumber
+          && getAfter(reservationPath(shopId, reservationId)).data.status == request.resource.data.status
+          && request.resource.data.keys().hasOnly(['queueNumber', 'status', 'updatedAt']);
+        allow delete: if getAfter(reservationPath(shopId, reservationId)).data.status in ['completed', 'cancelled', 'skipped']
+          && (isAdmin() || isStaff(shopId)
+            || getAfter(reservationPath(shopId, reservationId)).data.customerId == request.auth.uid);
+      }
+
+      match /reservations/{reservationId} {
+        allow get: if isStaff(shopId)
+          || (platformUser() && resource.data.customerId == request.auth.uid)
+          || isAdmin();
+        allow list: if isStaff(shopId) || isAdmin();
+        allow create: if platformUser()
+          && request.resource.data.shopId == shopId
+          && request.resource.data.status == 'waiting'
+          && request.resource.data.queueNumber is int
+          && request.resource.data.queueNumber == get(metaPath(shopId)).data.sequence + 1
+          && getAfter(metaPath(shopId)).data.sequence == request.resource.data.queueNumber
+          && getAfter(metaPath(shopId)).data.lastReservationId == reservationId
+          && getAfter(metaPath(shopId)).data.activeCount == get(metaPath(shopId)).data.activeCount + 1
+          && get(shopPath(shopId)).data.status == 'open'
+          && subscriptionActive(shopId)
+          && (
+            (request.resource.data.source == 'remote'
+              && request.resource.data.customerId == request.auth.uid
+              && get(profilePath(request.auth.uid)).data.role == 'customer'
+              && get(profilePath(request.auth.uid)).data.shopId == shopId
+              && get(memberPath(shopId, request.auth.uid)).data.role == 'customer'
+              && !exists(activePath(request.auth.uid))
+              && getAfter(activePath(request.auth.uid)).data.shopId == shopId
+              && getAfter(activePath(request.auth.uid)).data.customerId == request.auth.uid
+              && getAfter(activePath(request.auth.uid)).data.reservationId == reservationId)
+            ||
+            (request.resource.data.source == 'walk_in'
+              && request.resource.data.customerId == null
+              && isStaff(shopId))
+          );
+        allow update: if (platformUser() || isAdmin())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'updatedAt', 'updatedBy', 'calledAt', 'startedAt', 'completedAt'
+          ])
+          && request.resource.data.updatedBy == request.auth.uid
+          && validTransition(resource.data.status, request.resource.data.status)
+          && (
+            (resource.data.customerId == request.auth.uid
+              && request.resource.data.status == 'cancelled'
+              && resource.data.status in ['waiting', 'called'])
+            || isStaff(shopId)
+            || isAdmin()
+          )
+          && (
+            request.resource.data.status in ['completed', 'cancelled', 'skipped']
+              ? validActiveReservationRemoval(shopId, reservationId, resource.data.customerId)
+                && getAfter(metaPath(shopId)).data.lastTransitionReservationId == reservationId
+                && getAfter(metaPath(shopId)).data.activeCount == get(metaPath(shopId)).data.activeCount - 1
+              : getAfter(metaPath(shopId)).data.activeCount == get(metaPath(shopId)).data.activeCount
+          );
+        allow delete: if false;
+      }
+    }
+
+    match /activeReservations/{uid} {
+      allow get: if (request.auth.uid == uid && platformUser())
+        || (platformUser() && resource.data.shopId is string && isStaff(resource.data.shopId))
+        || isAdmin();
+      allow list: if false;
+      allow create: if self(uid) && platformUser()
+        && request.resource.data.keys().hasOnly(['shopId', 'reservationId', 'customerId', 'createdAt'])
+        && request.resource.data.shopId is string
+        && request.resource.data.reservationId is string
+        && request.resource.data.customerId == uid
+        && request.resource.data.createdAt == request.time
+        && get(profilePath(uid)).data.role == 'customer'
+        && get(profilePath(uid)).data.shopId == request.resource.data.shopId
+        && get(memberPath(request.resource.data.shopId, uid)).data.role == 'customer'
+        && getAfter(reservationPath(request.resource.data.shopId, request.resource.data.reservationId)).data.shopId == request.resource.data.shopId
+        && getAfter(reservationPath(request.resource.data.shopId, request.resource.data.reservationId)).data.customerId == uid
+        && getAfter(reservationPath(request.resource.data.shopId, request.resource.data.reservationId)).data.status == 'waiting';
+      allow update: if false;
+      allow delete: if getAfter(reservationPath(resource.data.shopId, resource.data.reservationId)).data.status in [
+        'completed', 'cancelled', 'skipped'
+      ] && (
+        isAdmin() || (platformUser()
+          && resource.data.customerId is string
+          && resource.data.customerId == uid
+          && (
+            resource.data.customerId == request.auth.uid
+            || isStaff(resource.data.shopId)
+          ))
+      )
+        && getAfter(reservationPath(resource.data.shopId, resource.data.reservationId)).data.shopId == resource.data.shopId
+        && getAfter(reservationPath(resource.data.shopId, resource.data.reservationId)).data.customerId == uid
+        && getAfter(reservationPath(resource.data.shopId, resource.data.reservationId)).data.status in [
+          'completed', 'cancelled', 'skipped'
+        ];
+    }
+
+    match /adminAuditLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'action', 'targetType', 'targetId', 'actorUid', 'createdAt', 'before', 'after'
+        ])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.action in [
+          'shop.update', 'account.profile.update', 'account.suspend',
+          'account.reactivate', 'subscription.update', 'reservation.transition'
+        ]
+        && request.resource.data.targetType in ['shop', 'account', 'reservation']
+        && request.resource.data.targetId is string
+        && request.resource.data.targetId.size() > 0
+        && request.resource.data.before is map
+        && request.resource.data.after is map;
+      allow update, delete: if false;
+    }
+
+    match /admins/{uid} {
+      allow get: if self(uid);
+      allow list, create, update, delete: if false;
+    }
+
+    // The read-only owner dashboard uses collectionGroup("reservations").
+    // Keep this collection-group grant limited to reservation documents only.
+    match /{path=**}/reservations/{reservationId} {
+      allow get, list: if isAdmin();
+    }
+
+  }
+}
+
+        );
+    }
+
+    function validProfileEmail() {
+      return (phonePasswordAccount() && request.resource.data.email == null)
+        || (request.auth.token.email is string
+          && request.resource.data.email == request.auth.token.email)
+        || (request.auth.token.email == null
+          && request.resource.data.email == null);
     }
 
     // Only project-owner-provisioned records grant platform administration.
