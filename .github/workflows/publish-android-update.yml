@@ -70,6 +70,93 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Resolve registered Firebase Android app configuration
+        id: firebase_config
+        shell: bash
+        env:
+          APP: \${{ matrix.app }}
+          FIREBASE_SERVICE_ACCOUNT: \${{ secrets.FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089 }}
+          FIREBASE_PROJECT_ID: barberly-1f089
+        run: |
+          set -euo pipefail
+          test -n "$FIREBASE_SERVICE_ACCOUNT" || { echo "::error::The existing Firebase deployment service account is missing."; exit 1; }
+          KEY_FILE="$RUNNER_TEMP/barberly-firebase-service-account.json"
+          APPS_FILE="$RUNNER_TEMP/barberly-firebase-android-apps.json"
+          CONFIG_FILE="$RUNNER_TEMP/barberly-google-services.json"
+          trap 'rm -f "$KEY_FILE" "$APPS_FILE" "$CONFIG_FILE"' EXIT
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          export GOOGLE_APPLICATION_CREDENTIALS="$KEY_FILE"
+          npm install --global firebase-tools@15.36.0
+          firebase apps:list ANDROID --project "$FIREBASE_PROJECT_ID" --json > "$APPS_FILE"
+          if [[ "$APP" == "barber" ]]; then
+            EXPECTED_PACKAGE=com.barberly.barberly_barber
+          else
+            EXPECTED_PACKAGE=com.barberly.barberly_customer
+          fi
+          APP_ID="$(python3 - "$APPS_FILE" "$EXPECTED_PACKAGE" <<'PY'
+          import json, sys
+          source, expected_package = sys.argv[1:]
+          with open(source, encoding="utf-8") as handle:
+              payload = json.load(handle)
+          found = []
+          def walk(value):
+              if isinstance(value, dict):
+                  app_id = value.get("appId") or value.get("app_id")
+                  package = value.get("packageName") or value.get("package_name")
+                  if isinstance(app_id, str) and package == expected_package:
+                      found.append(app_id)
+                  for child in value.values():
+                      walk(child)
+              elif isinstance(value, list):
+                  for child in value:
+                      walk(child)
+          walk(payload)
+          found = sorted(set(found))
+          if len(found) != 1:
+              raise SystemExit(
+                  f"Expected one registered Android Firebase app for {expected_package}; found {len(found)}."
+              )
+          print(found[0])
+          PY
+          )"
+          test -n "$APP_ID"
+          firebase apps:sdkconfig ANDROID "$APP_ID" --project "$FIREBASE_PROJECT_ID" --out "$CONFIG_FILE" --non-interactive
+          python3 - "$CONFIG_FILE" "$EXPECTED_PACKAGE" "$APP_ID" "$GITHUB_OUTPUT" <<'PY'
+          import json, re, sys
+          config_path, expected_package, listed_app_id, output_path = sys.argv[1:]
+          with open(config_path, encoding="utf-8") as handle:
+              config = json.load(handle)
+          project = config.get("project_info") or {}
+          clients = config.get("client") or []
+          matches = [
+              client for client in clients
+              if (client.get("client_info") or {}).get("android_client_info", {}).get("package_name")
+                 == expected_package
+          ]
+          if project.get("project_id") != "barberly-1f089":
+              raise SystemExit("Firebase SDK config resolved to a different Firebase project.")
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one SDK client for {expected_package}; found {len(matches)}.")
+          client_info = matches[0].get("client_info") or {}
+          app_id = client_info.get("mobilesdk_app_id", "")
+          api_keys = matches[0].get("api_key") or []
+          api_key = (api_keys[0] if api_keys else {}).get("current_key", "")
+          sender_id = str(project.get("project_number", ""))
+          if app_id != listed_app_id:
+              raise SystemExit("Firebase app list and SDK configuration returned different app IDs.")
+          if not api_key or not re.fullmatch(r"[0-9]+", sender_id):
+              raise SystemExit("Firebase SDK configuration is missing the required public client settings.")
+          if not app_id.startswith(f"1:{sender_id}:android:"):
+              raise SystemExit("Firebase Android app ID does not match the project's sender ID.")
+          with open(output_path, "a", encoding="utf-8") as handle:
+              handle.write(f"app_id={app_id}\n")
+              handle.write(f"api_key={api_key}\n")
+              handle.write(f"sender_id={sender_id}\n")
+              handle.write("project_id=barberly-1f089\n")
+          print(f"Verified registered Firebase Android app configuration for {expected_package}; values withheld.")
+          PY
+
       - name: Generate isolated Android project
         shell: bash
         env:
@@ -109,23 +196,16 @@ jobs:
         shell: bash
         env:
           APP: ${{ matrix.app }}
-          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY || secrets.FIREBASE_API_KEY }}
-          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID || secrets.FIREBASE_MESSAGING_SENDER_ID }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID || secrets.FIREBASE_PROJECT_ID }}
-          FIREBASE_BARBER_APP_ID: ${{ vars.FIREBASE_BARBER_APP_ID || secrets.FIREBASE_BARBER_APP_ID }}
-          FIREBASE_CUSTOMER_APP_ID: ${{ vars.FIREBASE_CUSTOMER_APP_ID || secrets.FIREBASE_CUSTOMER_APP_ID }}
+          FIREBASE_API_KEY: ${{ steps.firebase_config.outputs.api_key }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ steps.firebase_config.outputs.sender_id }}
+          FIREBASE_PROJECT_ID: ${{ steps.firebase_config.outputs.project_id }}
+          FIREBASE_APP_ID: ${{ steps.firebase_config.outputs.app_id }}
         run: |
           set -euo pipefail
           test -n "$FIREBASE_API_KEY" || { echo "::error::FIREBASE_API_KEY is missing."; exit 1; }
           test -n "$FIREBASE_MESSAGING_SENDER_ID" || { echo "::error::FIREBASE_MESSAGING_SENDER_ID is missing."; exit 1; }
-          if [[ "$APP" == "barber" ]]; then
-            APP_ID="$FIREBASE_BARBER_APP_ID"
-            DEFINE_NAME=FIREBASE_BARBER_APP_ID
-          else
-            APP_ID="$FIREBASE_CUSTOMER_APP_ID"
-            DEFINE_NAME=FIREBASE_CUSTOMER_APP_ID
-          fi
-          test -n "$APP_ID" || { echo "::error::$DEFINE_NAME is missing."; exit 1; }
+          APP_ID="$FIREBASE_APP_ID"
+          test -n "$APP_ID" || { echo "::error::FIREBASE_APP_ID was not resolved from the registered Firebase Android app."; exit 1; }
           cd "apps/$APP"
           flutter pub get
           flutter analyze
