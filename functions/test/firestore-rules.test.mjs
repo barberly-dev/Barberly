@@ -283,6 +283,80 @@ test('expired shop trials reject both remote and walk-in queue entries', async (
   }));
 });
 
+test('permanent free status cannot bypass subscription checks', async () => {
+  const customerId = 'free-status-customer';
+  const barberId = 'free-status-barber';
+  const shopId = 'free-status-shop';
+  const customer = signedIn(customerId);
+  const barber = signedIn(barberId);
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `profiles/${customerId}`), {
+      ...profile(customerId), shopId, shopName: 'Free Status Shop',
+    });
+    await setDoc(doc(admin, `profiles/${barberId}`), {
+      ...profile(barberId), role: 'barber',
+    });
+    await setDoc(doc(admin, `shops/${shopId}`), {
+      ownerId: barberId,
+      name: 'Free Status Shop',
+      status: 'open',
+      subscriptionStatus: 'free',
+      plan: 'free',
+            queueCapacity: 25,
+      averageServiceMinutes: 20,
+    });
+    await setDoc(doc(admin, `shops/${shopId}/members/${barberId}`), {
+      uid: barberId, role: 'owner',
+    });
+    await setDoc(doc(admin, `shops/${shopId}/members/${customerId}`), {
+      uid: customerId, role: 'customer',
+    });
+    await setDoc(doc(admin, `shops/${shopId}/meta/queue`), {
+      sequence: 0, activeCount: 0,
+    });
+  });
+
+  const remoteReservation = doc(collection(customer, `shops/${shopId}/reservations`));
+  const remoteActive = doc(customer, `activeReservations/${customerId}`);
+  const remoteQueue = doc(customer, `shops/${shopId}/publicQueue/${remoteReservation.id}`);
+  const remoteMeta = doc(customer, `shops/${shopId}/meta/queue`);
+  await assertFails(runTransaction(customer, async (tx) => {
+    await tx.get(doc(customer, `profiles/${customerId}`));
+    await tx.get(doc(customer, `shops/${shopId}/members/${customerId}`));
+    await tx.get(doc(customer, `shops/${shopId}`));
+    await tx.get(remoteActive);
+    await tx.get(remoteMeta);
+    tx.set(remoteReservation, {
+      shopId, customerId, customerName: 'Test User', customerPhone: '+213551234567',
+      queueNumber: 1, status: 'waiting', source: 'remote',
+      estimatedWaitMinutes: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    tx.set(remoteActive, {
+      shopId, reservationId: remoteReservation.id, customerId, createdAt: serverTimestamp(),
+    });
+    tx.set(remoteQueue, { queueNumber: 1, status: 'waiting', updatedAt: serverTimestamp() });
+    tx.update(remoteMeta, { sequence: 1, activeCount: 1, lastReservationId: remoteReservation.id });
+  }));
+
+  const walkInReservation = doc(collection(barber, `shops/${shopId}/reservations`));
+  const walkInQueue = doc(barber, `shops/${shopId}/publicQueue/${walkInReservation.id}`);
+  const walkInMeta = doc(barber, `shops/${shopId}/meta/queue`);
+  await assertFails(runTransaction(barber, async (tx) => {
+    await tx.get(doc(barber, `shops/${shopId}/members/${barberId}`));
+    await tx.get(doc(barber, `shops/${shopId}`));
+    await tx.get(walkInMeta);
+    tx.set(walkInReservation, {
+      shopId, customerId: null, customerName: 'Walk-in', customerPhone: '',
+      queueNumber: 1, status: 'waiting', source: 'walk_in',
+      estimatedWaitMinutes: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    tx.set(walkInQueue, { queueNumber: 1, status: 'waiting', updatedAt: serverTimestamp() });
+    tx.update(walkInMeta, { sequence: 1, activeCount: 1, lastReservationId: walkInReservation.id });
+  }));
+});
+
 test('a customer cannot reserve in a shop different from their profile link', async () => {
   const customerId = 'customer-multi-shop';
   const customer = signedIn(customerId);
