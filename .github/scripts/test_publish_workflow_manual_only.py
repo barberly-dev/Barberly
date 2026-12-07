@@ -18,7 +18,7 @@ class PublishWorkflowSafetyTests(unittest.TestCase):
         # Only reviewed production merges to main may auto-publish; local
         # feature branches and pull requests must never publish a release.
         events = re.findall(
-            r"(?m)^  ([A-Za-z_]+):[ \\t]*(?:#.*)?$",
+            r"(?m)^  ([A-Za-z_]+):[ \t]*(?:#.*)?$",
             triggers,
         )
         self.assertEqual(events, ["push", "workflow_dispatch"])
@@ -27,7 +27,7 @@ class PublishWorkflowSafetyTests(unittest.TestCase):
         push = triggers.split("\n  push:\n", maxsplit=1)[1].split(
             "\n  workflow_dispatch:", maxsplit=1
         )[0]
-        self.assertRegex(push, r"(?m)^    branches: \\[main\\]$")
+        self.assertRegex(push, r"(?m)^    branches: \[main\]$")
         for path in (
             "apps/barber/pubspec.yaml",
             "apps/customer/pubspec.yaml",
