@@ -148,14 +148,14 @@ export const adminUpdateSubscription = onCall({ region: REGION }, async (request
   }
   const trialEndsAt = millis(request.data?.trialEndsAtMillis, 'trialEndsAt');
   const subscriptionEndsAt = millis(request.data?.subscriptionEndsAtMillis, 'subscriptionEndsAt');
-  if (status === 'trial' && !trialEndsAt) {
-    throw new HttpsError('invalid-argument', 'حدد تاريخ نهاية الفترة التجريبية.');
+  if (status === 'trial' && (!trialEndsAt || trialEndsAt.toMillis() <= Date.now())) {
+    throw new HttpsError('invalid-argument', 'يجب أن يكون تاريخ نهاية الفترة التجريبية في المستقبل.');
   }
   if (status === 'active' && plan === 'free') {
     throw new HttpsError('invalid-argument', 'يجب اختيار الخطة الشهرية أو السنوية لتفعيل الاشتراك.');
   }
-  if (status === 'active' && !subscriptionEndsAt) {
-    throw new HttpsError('invalid-argument', 'حدد تاريخ نهاية الاشتراك المدفوع.');
+  if (status === 'active' && (!subscriptionEndsAt || subscriptionEndsAt.toMillis() <= Date.now())) {
+    throw new HttpsError('invalid-argument', 'يجب أن يكون تاريخ نهاية الاشتراك المدفوع في المستقبل.');
   }
   const shopRef = db().doc('shops/' + shopId);
   let before: Record<string, unknown> = {};
