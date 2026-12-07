@@ -69,7 +69,6 @@ bool isShopSubscriptionActive(
 }) {
   final current = now ?? DateTime.now();
   final status = shopData['subscriptionStatus'];
-  if (status == 'free') return true;
   if (status == 'trial') {
     final explicitEnd = shopData['trialEndsAt'];
     if (explicitEnd is Timestamp) return explicitEnd.toDate().isAfter(current);
@@ -78,7 +77,6 @@ bool isShopSubscriptionActive(
         startedAt.toDate().add(const Duration(days: 14)).isAfter(current);
   }
   if (status == 'active') {
-    if (shopData['plan'] == 'free') return true;
     final end = shopData['subscriptionEndsAt'];
     return end is Timestamp && end.toDate().isAfter(current);
   }
