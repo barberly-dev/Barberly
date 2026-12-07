@@ -53,8 +53,13 @@ void main() {
       }, now: now), isFalse);
     });
 
-    test('allows explicitly free shops and rejects missing or expired status', () {
-      expect(isShopSubscriptionActive({'subscriptionStatus': 'free'}, now: now), isTrue);
+    test('rejects permanent free access and requires paid plans with an expiry', () {
+      expect(isShopSubscriptionActive({'subscriptionStatus': 'free'}, now: now), isFalse);
+      expect(isShopSubscriptionActive({
+        'subscriptionStatus': 'active',
+        'plan': 'free',
+        'subscriptionEndsAt': Timestamp.fromDate(now.add(const Duration(days: 30))),
+      }, now: now), isFalse);
       expect(isShopSubscriptionActive({'subscriptionStatus': 'expired'}, now: now), isFalse);
       expect(isShopSubscriptionActive({}, now: now), isFalse);
     });
