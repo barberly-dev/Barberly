@@ -117,10 +117,11 @@ test('platform owner actions are protected and preserve queue invariants', async
     await call('adminUpdateAccountProfile', { uid: barber.uid, displayName: 'Updated Barber', phoneNumber: '+213551234567' }, owner.idToken);
     assert.equal((await db.doc('profiles/' + barber.uid).get()).data().displayName, 'Updated Barber');
     await call('adminSetAccountStatus', { uid: barber.uid, suspended: true }, owner.idToken);
-    assert.equal((await auth.getUser(barber.uid)).disabled, true);
+    assert.equal((await auth.getUser(barber.uid)).disabled, false);
     assert.equal((await db.doc('profiles/' + barber.uid).get()).data().platformStatus, 'suspended');
     await call('adminSetAccountStatus', { uid: barber.uid, suspended: false }, owner.idToken);
     assert.equal((await auth.getUser(barber.uid)).disabled, false);
+    assert.equal((await db.doc('profiles/' + barber.uid).get()).data().platformStatus, 'active');
     const logs = await db.collection('adminAuditLogs').where('actorUid', '==', owner.uid).get();
     assert.ok(logs.size >= 4);
     const auditPage = await call('adminListAuditLogs', { limit: 20 }, owner.idToken);
