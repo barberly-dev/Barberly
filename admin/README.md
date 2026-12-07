@@ -2,18 +2,16 @@
 
 Arabic RTL owner console connected to the existing Firebase project `barberly-1f089`.
 
-## Current dashboard scope
+## BARBERLY 2.0.1 production scope
 
-- Verified Firebase Email/Password owner sign-in and password-reset / email-verification flows.
-- Owner authorization requires a manually provisioned `admins/{uid}` document with `role: "owner"`.
-- Platform overview for profiles, shops, and recent reservation activity.
-- Search, status/role filtering, record detail inspection, and CSV exports for accounts, shops, reservations, and reports.
-- Operational reports for account roles, shop states, reservation states, cancellation/no-show rates, and shop cities.
-- Subscription/trial management (plan, status, trial end and subscription end) through validated owner-only Firestore transactions.
-- Owner actions for shop profile/status, account profile and suspension/reactivation, and reservation status transitions.
-- An append-only administrative audit log with the latest 100 recorded changes.
-- Release-channel links for Barber and Customer apps.
-- System status and explicit data-read limits.
+- Owner-only management of platform accounts, barber shops, reservations, and subscription/trial status.
+- New barber shops start with a server-timed 14-day trial.
+- Active barber plans are monthly or yearly; customer accounts remain free.
+- Owner controls support safe profile/status updates, in-platform account suspension/reactivation, shop operation settings, subscription dates/plans, and validated reservation transitions.
+- Owner actions are recorded in an append-only audit log.
+- The owner console remains restricted to the verified, manually provisioned platform owner.
+- Customer/barber registration and login support email or Algerian phone plus password without email/SMS verification. This does not verify phone ownership; the barber must check the customer in person before accepting the private shop link.
+- The existing private invitation QR flow remains; there is no public shop directory.
 
 ## Firebase connection
 
@@ -28,11 +26,9 @@ The registered Firebase Web app is **BARBERLY Admin Dashboard**. Its public web 
 
 ## Security boundary
 
-Firestore rules continue to deny browser-side administrative writes. The dashboard performs its supported owner actions directly through Firestore transactions under the narrowly scoped owner checks in `firebase/firestore.rules`. The rules require a verified email and an `admins/{uid}` document with `role: "owner"`, validate each changed field, protect queue counters and active-reservation references during terminal transitions, and restrict `adminAuditLogs` to append-only owner writes. Cloud Functions are not used by this Spark-compatible dashboard path.
+Firestore rules continue to deny browser-side administrative writes. The dashboard performs its supported owner actions directly through Firestore transactions under narrowly scoped owner checks in `firebase/firestore.rules`. The rules require a verified email and an `admins/{uid}` document with `role: "owner"`, validate changed fields, protect queue counters and active-reservation references during terminal transitions, and restrict `adminAuditLogs` to append-only owner writes.
 
-Supported owner actions include account profile edits and in-platform suspension/reactivation, shop profile and open/close controls, service-duration changes, subscription plan/status/date management, safe reservation transitions with queue-counter reconciliation, CSV exports, reports, and the latest 100 immutable audit records. Suspension blocks BARBERLY features but does not disable Firebase Authentication. Hard deletion, changing owner privileges, billing collection, and publishing APK releases remain intentionally excluded.
-
-Never place service-account credentials in browser code or weaken tenant rules to make UI buttons appear functional. Cloud Functions and Hosting are deployed only through the protected workflows after successful validation and an explicit deployment marker or manual confirmation.
+Suspension blocks BARBERLY features but does not disable Firebase Authentication. Hard deletion, changing owner privileges, billing collection, and customer subscriptions are intentionally excluded. Cloud Functions are not required for the Spark-compatible owner dashboard path and remain outside this release deployment.
 
 ## Data limits
 
@@ -40,14 +36,16 @@ Each manual sync loads at most 1,000 profiles, 500 shops, and 500 reservation do
 
 ## Hosting
 
-The live dashboard is hosted at `https://barberly-1f089.web.app`. Changes are built and validated by **BARBERLY Admin Dashboard CI**. Live Hosting deployment is a separate protected workflow and must not be triggered as part of a preview or pull-request validation.
+The live dashboard is hosted at `https://barberly-1f089.web.app`. Changes are built and validated by **BARBERLY Admin Dashboard CI**. Live Hosting and the required Firestore index are deployed only through the protected workflow after successful CI and an explicit deployment marker or manual confirmation.
 
+## CI and release controls
 
-## CI cost controls
+Pull requests validate the dashboard bundle without deploying it. The main-branch release workflow produces single universal APKs for the Barber and Customer apps. It verifies the V2.0.0 baseline APK checksums, package identities, and signing certificate before creating a later release. Ordinary feature branches and pull requests cannot publish Android releases.
 
-Pull requests and normal pushes validate Dart formatting, static analysis, and Flutter tests without building APK artifacts. APK packaging and signature checks are reserved for a deliberate manual run of the Flutter CI workflow after the Firebase Android repository variables and release-signing secrets are available. This avoids repeated full Android builds during dashboard and rules reviews.
+## Owner data state and migration
 
+The last owner-dashboard state confirmed by the platform owner contained no tenant shops, accounts, or reservations (owner account only). New shops therefore receive their 14-day trial at creation. Do not restore prior test shops without assigning a valid monthly/yearly plan or a new trial.
 
-## Dashboard maintenance (December 2026)
+## Maintenance
 
-The owner console displays audit timestamps from each audit record's `createdAt` field, filters accounts using their platform status as well as account role, and orders profile/shop lists by their creation timestamp. Accounts without an explicit suspension status are presented as active; this is a display default and does not modify stored records.
+The dashboard uses each audit record's `createdAt` field, filters accounts by platform status as well as role, and orders profile/shop lists by their creation timestamp. Accounts without an explicit suspension status are displayed as active; this display default does not modify stored records.
