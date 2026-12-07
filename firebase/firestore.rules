@@ -32,6 +32,26 @@ service cloud.firestore {
       return /databases/$(database)/documents/shops/$(shopId);
     }
 
+    // Subscription expiry is enforced by Firestore itself, not only by client UI.
+    function subscriptionActive(shopId) {
+      let shop = get(shopPath(shopId)).data;
+      return ('subscriptionStatus' in shop) && (
+        shop.subscriptionStatus == 'free'
+        || (shop.subscriptionStatus == 'trial' && (
+          ('trialEndsAt' in shop && shop.trialEndsAt is timestamp
+            && shop.trialEndsAt > request.time)
+          || (!('trialEndsAt' in shop) && 'trialStartedAt' in shop
+            && shop.trialStartedAt is timestamp
+            && shop.trialStartedAt + duration.value(14, 'd') > request.time)
+        ))
+        || (shop.subscriptionStatus == 'active' && (
+          (('plan' in shop) && shop.plan == 'free')
+          || ('subscriptionEndsAt' in shop && shop.subscriptionEndsAt is timestamp
+            && shop.subscriptionEndsAt > request.time)
+        ))
+      );
+    }
+
     function memberPath(shopId, uid) {
       return /databases/$(database)/documents/shops/$(shopId)/members/$(uid);
     }
@@ -214,6 +234,9 @@ service cloud.firestore {
         && !('shopId' in get(profilePath(request.auth.uid)).data)
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.status == 'open'
+        && request.resource.data.subscriptionStatus == 'trial'
+        && request.resource.data.plan == 'free'
+        && request.resource.data.trialStartedAt == request.time
         && request.resource.data.name is string
         && request.resource.data.city is string
         && getAfter(memberPath(shopId, request.auth.uid)).data.role == 'owner'
@@ -385,6 +408,7 @@ service cloud.firestore {
           && getAfter(metaPath(shopId)).data.lastReservationId == reservationId
           && getAfter(metaPath(shopId)).data.activeCount == get(metaPath(shopId)).data.activeCount + 1
           && get(shopPath(shopId)).data.status == 'open'
+          && subscriptionActive(shopId)
           && (
             (request.resource.data.source == 'remote'
               && request.resource.data.customerId == request.auth.uid
