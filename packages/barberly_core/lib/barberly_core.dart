@@ -1742,14 +1742,17 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                     title: 'المحل غير متاح',
                     body: 'تعذر العثور على بيانات هذا المحل.'));
           final name = shop['name'] as String? ?? widget.shopName;
-          final open = shop['status'] == 'open';
+          final subscriptionActive = isShopSubscriptionActive(shop);
+          final open = shop['status'] == 'open' && subscriptionActive;
           return ListView(padding: const EdgeInsets.all(20), children: [
             _WelcomeCard(
                 title: name,
-                subtitle: open
-                    ? 'المحل يستقبل الحجوزات'
-                    : 'المحل لا يستقبل الحجوزات حالياً',
-                status: open ? 'مفتوح' : 'مغلق',
+                subtitle: !subscriptionActive
+                    ? 'الاشتراك غير نشط، المحل لا يستقبل الحجوزات حالياً'
+                    : open
+                        ? 'المحل يستقبل الحجوزات'
+                        : 'المحل لا يستقبل الحجوزات حالياً',
+                status: !subscriptionActive ? 'الاشتراك منتهٍ' : open ? 'مفتوح' : 'مغلق',
                 isOpen: open),
             const SizedBox(height: 16),
             StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -2109,6 +2112,63 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
   }
 }
 
+class _ShopSubscriptionNotice extends StatelessWidget {
+  const _ShopSubscriptionNotice({required this.shop});
+  final Map<String, dynamic> shop;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = shop['subscriptionStatus'] as String? ?? '';
+    final explicitEnd = shop['trialEndsAt'] ?? shop['subscriptionEndsAt'];
+    final startedAt = shop['trialStartedAt'];
+    DateTime? end;
+    if (explicitEnd is Timestamp) {
+      end = explicitEnd.toDate();
+    } else if (status == 'trial' && startedAt is Timestamp) {
+      end = startedAt.toDate().add(const Duration(days: 14));
+    }
+    final active = isShopSubscriptionActive(shop);
+    final trial = status == 'trial';
+    final remaining = end == null ? null : end.difference(DateTime.now());
+    final days = remaining == null ? null : (remaining.inHours / 24).ceil();
+    final title = !active
+        ? 'الاشتراك غير نشط'
+        : trial
+            ? 'فترة تجريبية مجانية'
+            : 'الاشتراك نشط';
+    final message = !active
+        ? 'لا يمكن استقبال حجوزات جديدة. افتح لوحة المالك لتجديد الاشتراك أو مراجعة حالته.'
+        : trial
+            ? 'باقي ${days ?? '—'} يوم على نهاية التجربة المجانية.'
+            : end == null
+                ? 'اشتراكك نشط.'
+                : 'الاشتراك صالح إلى ${MaterialLocalizations.of(context).formatMediumDate(end)}.';
+    return Card(
+      color: active ? const Color(0xFFF0F6E8) : const Color(0xFFFFF0ED),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(children: [
+          Icon(
+            active ? Icons.workspace_premium_outlined : Icons.warning_amber_rounded,
+            color: active ? const Color(0xFF285A4B) : const Color(0xFFB54747),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(color: _ink, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 3),
+                Text(message, style: const TextStyle(color: _muted, fontSize: 12, height: 1.5)),
+              ],
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 class _QueueTab extends StatelessWidget {
   const _QueueTab({required this.shopId, required this.shop});
   final String shopId;
@@ -2186,6 +2246,8 @@ class _QueueTab extends StatelessWidget {
               : 'المحل متوقف مؤقتاً عن استقبال الحجوزات',
           status: open ? 'مفتوح' : 'مغلق',
           isOpen: open),
+      if ((shop['subscriptionStatus'] as String? ?? '') != 'free')
+        _ShopSubscriptionNotice(shop: shop),
       const SizedBox(height: 14),
       Row(children: [
         Expanded(
