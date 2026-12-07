@@ -90,6 +90,14 @@ test('platform owner actions are protected and preserve queue invariants', async
       shopId, plan: 'free', status: 'active',
       subscriptionEndsAtMillis: Date.now() + 30 * 86400000,
     }, owner.idToken, 'INVALID_ARGUMENT');
+    await rejects('adminUpdateSubscription', {
+      shopId, plan: 'monthly', status: 'trial',
+      trialEndsAtMillis: Date.now() - 1000,
+    }, owner.idToken, 'INVALID_ARGUMENT');
+    await rejects('adminUpdateSubscription', {
+      shopId, plan: 'yearly', status: 'active',
+      subscriptionEndsAtMillis: Date.now() - 1000,
+    }, owner.idToken, 'INVALID_ARGUMENT');
     await call('adminUpdateSubscription', {
       shopId, plan: 'monthly', status: 'trial',
       trialEndsAtMillis: Date.now() + 7 * 86400000,
