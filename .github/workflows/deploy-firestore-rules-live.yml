@@ -1,3 +1,4 @@
+# BARBERLY production rules deployment: emulator validation is mandatory; deploy scope is firestore:rules only.
 name: Deploy BARBERLY Firestore Rules Only
 
 on:
