@@ -131,6 +131,25 @@ test('callable backend supports the complete private-invitation and queue lifecy
     assert.ok(createdShopData?.trialEndsAt instanceof Timestamp);
     assert.ok(createdShopData.trialEndsAt.toMillis() > Date.now() + 13 * 86400000);
     assert.ok(createdShopData.trialEndsAt.toMillis() <= Date.now() + 14 * 86400000 + 5000);
+    await db.doc(`shops/${shop.shopId}`).update({ subscriptionStatus: 'free' });
+    await expectFunctionError(
+      'createWalkInReservation',
+      { shopId: shop.shopId, customerName: 'Free Bypass Guest', customerPhone: '' },
+      barber.idToken,
+      'FAILED_PRECONDITION',
+    );
+    await db.doc(`shops/${shop.shopId}`).update({
+      subscriptionStatus: 'active', plan: 'free',
+    });
+    await expectFunctionError(
+      'createWalkInReservation',
+      { shopId: shop.shopId, customerName: 'Free Plan Bypass Guest', customerPhone: '' },
+      barber.idToken,
+      'FAILED_PRECONDITION',
+    );
+    await db.doc(`shops/${shop.shopId}`).update({
+      subscriptionStatus: 'trial', plan: 'free',
+    });
 
     const invitation = await callFunction(
       'createInvitation',
