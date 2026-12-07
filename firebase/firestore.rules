@@ -274,11 +274,27 @@ service cloud.firestore {
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan'])
           || request.resource.data.plan in ['free', 'monthly', 'yearly'])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['subscriptionStatus'])
-          || request.resource.data.subscriptionStatus in ['free', 'trial', 'active', 'expired', 'cancelled'])
+          || request.resource.data.subscriptionStatus in ['trial', 'active', 'expired', 'cancelled'])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['trialEndsAt'])
           || request.resource.data.trialEndsAt == null || request.resource.data.trialEndsAt is timestamp)
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['subscriptionEndsAt'])
           || request.resource.data.subscriptionEndsAt == null || request.resource.data.subscriptionEndsAt is timestamp)
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'plan', 'subscriptionStatus', 'trialEndsAt', 'subscriptionEndsAt'
+          ])
+          || (
+            (request.resource.data.subscriptionStatus == 'trial'
+              && request.resource.data.plan == 'free'
+              && (request.resource.data.trialEndsAt is timestamp
+                && request.resource.data.trialEndsAt > request.time))
+            || (request.resource.data.subscriptionStatus == 'active'
+              && request.resource.data.plan in ['monthly', 'yearly']
+              && request.resource.data.subscriptionEndsAt is timestamp
+              && request.resource.data.subscriptionEndsAt > request.time)
+            || request.resource.data.subscriptionStatus in ['expired', 'cancelled']
+          )
+        )
       );
       allow delete: if false;
 
