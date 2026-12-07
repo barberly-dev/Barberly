@@ -2,12 +2,31 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
-      return request.auth != null && request.auth.token.email_verified == true;
+      // BARBERLY accounts are checked by the barber in person; no email/SMS
+      // verification is required to create or use an account.
+      return request.auth != null;
+    }
+
+    function phonePasswordAccount() {
+      return request.auth.token.email is string
+        && request.auth.token.email.matches(
+          '^phone_213[0-9]{9}@phone\\.barberly\\.invalid$'
+        );
+    }
+
+    function validProfileEmail() {
+      return (phonePasswordAccount() && request.resource.data.email == null)
+        || (request.auth.token.email is string
+          && request.resource.data.email == request.auth.token.email)
+        || (request.auth.token.email == null
+          && request.resource.data.email == null);
     }
 
     // Only project-owner-provisioned records grant platform administration.
     function isAdmin() {
+      // Keep owner/dashboard access restricted to the verified platform owner.
       return signedIn()
+        && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
         && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'owner';
     }
@@ -81,8 +100,7 @@ service cloud.firestore {
 
     function validProfile(uid) {
       return request.resource.data.uid == uid
-        && request.resource.data.email is string
-        && request.resource.data.email == request.auth.token.email
+        && validProfileEmail()
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.phoneNumber is string
@@ -192,7 +210,7 @@ service cloud.firestore {
         self(uid) && platformUser()
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.role == resource.data.role
-        && request.resource.data.email == request.auth.token.email
+        && validProfileEmail()
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.phoneNumber is string
@@ -519,7 +537,8 @@ service cloud.firestore {
     }
 
     match /admins/{uid} {
-      allow get: if self(uid);
+      // Owners must have a verified email before reading their owner grant.
+      allow get: if self(uid) && request.auth.token.email_verified == true;
       allow list, create, update, delete: if false;
     }
 

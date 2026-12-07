@@ -86,6 +86,21 @@ async function expectFunctionError(name, data, idToken, expectedStatus) {
   );
 }
 
+test('Firebase Auth accepts internal phone/password aliases without email verification', async () => {
+  const uid = `phone-password-${randomBytes(6).toString('hex')}`;
+  const email = 'phone_213551234567@phone.barberly.invalid';
+  const user = await auth.createUser({
+    uid,
+    email,
+    password: 'Barberly-emulator-test-123!',
+    emailVerified: false,
+  });
+  createdUsers.push(uid);
+  assert.equal(user.email, email);
+  assert.equal(user.emailVerified, false);
+  assert.equal((await auth.getUserByEmail(email)).uid, uid);
+});
+
 test('callable backend supports the complete private-invitation and queue lifecycle', async () => {
   try {
     const barber = await createIdentity('barber');
