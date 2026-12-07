@@ -74,8 +74,8 @@ jobs:
         id: firebase_config
         shell: bash
         env:
-          APP: \${{ matrix.app }}
-          FIREBASE_SERVICE_ACCOUNT: \${{ secrets.FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089 }}
+          APP: ${{ matrix.app }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089 }}
           FIREBASE_PROJECT_ID: barberly-1f089
         run: |
           set -euo pipefail
