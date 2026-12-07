@@ -123,6 +123,14 @@ test('callable backend supports the complete private-invitation and queue lifecy
     assert.equal(typeof shop.shopId, 'string');
     assert.ok(shop.shopId.length > 0);
     assert.equal(shop.shopName, 'BARBERLY Emulator Shop');
+    const createdShopData = (await db.doc(`shops/${shop.shopId}`).get()).data();
+    assert.equal(createdShopData?.subscriptionStatus, 'trial');
+    assert.equal(createdShopData?.plan, 'free');
+    assert.equal(createdShopData?.subscriptionPlan, 'free');
+    assert.ok(createdShopData?.trialStartedAt instanceof Timestamp);
+    assert.ok(createdShopData?.trialEndsAt instanceof Timestamp);
+    assert.ok(createdShopData.trialEndsAt.toMillis() > Date.now() + 13 * 86400000);
+    assert.ok(createdShopData.trialEndsAt.toMillis() <= Date.now() + 14 * 86400000 + 5000);
 
     const invitation = await callFunction(
       'createInvitation',
