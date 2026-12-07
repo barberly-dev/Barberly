@@ -285,7 +285,7 @@ service cloud.firestore {
           ])
           || (
             (request.resource.data.subscriptionStatus == 'trial'
-              && request.resource.data.plan == 'free'
+              && request.resource.data.plan in ['free', 'monthly', 'yearly']
               && (request.resource.data.trialEndsAt is timestamp
                 && request.resource.data.trialEndsAt > request.time))
             || (request.resource.data.subscriptionStatus == 'active'
