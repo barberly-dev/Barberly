@@ -36,19 +36,17 @@ service cloud.firestore {
     function subscriptionActive(shopId) {
       let shop = get(shopPath(shopId)).data;
       return ('subscriptionStatus' in shop) && (
-        shop.subscriptionStatus == 'free'
-        || (shop.subscriptionStatus == 'trial' && (
+        (shop.subscriptionStatus == 'trial' && (
           ('trialEndsAt' in shop && shop.trialEndsAt is timestamp
             && shop.trialEndsAt > request.time)
           || (!('trialEndsAt' in shop) && 'trialStartedAt' in shop
             && shop.trialStartedAt is timestamp
             && shop.trialStartedAt + duration.value(14, 'd') > request.time)
         ))
-        || (shop.subscriptionStatus == 'active' && (
-          (('plan' in shop) && shop.plan == 'free')
-          || ('subscriptionEndsAt' in shop && shop.subscriptionEndsAt is timestamp
-            && shop.subscriptionEndsAt > request.time)
-        ))
+        || (shop.subscriptionStatus == 'active'
+          && ('plan' in shop) && shop.plan in ['monthly', 'yearly']
+          && 'subscriptionEndsAt' in shop && shop.subscriptionEndsAt is timestamp
+          && shop.subscriptionEndsAt > request.time)
       );
     }
 
