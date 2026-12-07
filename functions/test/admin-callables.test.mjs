@@ -86,6 +86,10 @@ test('platform owner actions are protected and preserve queue invariants', async
     assert.equal(shop.queueCapacity, 5);
     await rejects('adminUpdateShop', { shopId, queueCapacity: 0 }, owner.idToken, 'INVALID_ARGUMENT');
 
+    await rejects('adminUpdateSubscription', {
+      shopId, plan: 'free', status: 'active',
+      subscriptionEndsAtMillis: Date.now() + 30 * 86400000,
+    }, owner.idToken, 'INVALID_ARGUMENT');
     await call('adminUpdateSubscription', {
       shopId, plan: 'monthly', status: 'trial',
       trialEndsAtMillis: Date.now() + 7 * 86400000,
