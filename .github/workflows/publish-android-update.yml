@@ -203,7 +203,7 @@ jobs:
             echo "::error::Signing certificate mismatch with V2.0.0. Refusing to publish an APK that cannot update that installation."
             exit 1
           fi
-          BASELINE_PACKAGE="$("$AAPT" dump badging "$BASELINE_APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          BASELINE_PACKAGE="$("$AAPT" dump badging "$BASELINE_APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n1)"
           test "$BASELINE_PACKAGE" = "$EXPECTED_PACKAGE" || { echo "::error::The V2.0.0 baseline APK has the wrong application ID."; exit 1; }
           echo "Verified V2.0.0 signing certificate and package identity for $APP."
 
