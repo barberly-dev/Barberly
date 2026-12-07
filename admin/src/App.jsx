@@ -230,7 +230,7 @@ function Detail({item,onClose,onAction,busy}){
  const [subscriptionForm,setSubscriptionForm]=useState({
   plan:item.plan||item.subscriptionPlan||'free',
   status:item.subscriptionStatus||'trial',
-  trialEndsAt:inputDate(item.trialEndsAt||item.trialEnd),
+  trialEndsAt:inputDate(item.trialEndsAt||item.trialEnd||(item.trialStartedAt?new Date(dateValue(item.trialStartedAt)+14*24*60*60*1000):null)),
   subscriptionEndsAt:inputDate(item.subscriptionEndsAt||item.currentPeriodEnd),
  });
  const nextStates={waiting:['called','cancelled','skipped'],called:['serving','cancelled','skipped'],serving:['completed']};
@@ -250,6 +250,8 @@ function Detail({item,onClose,onAction,busy}){
   const toMillis=v=>v?Date.parse(v+'T23:59:59.000Z'):null;
   const trial=toMillis(subscriptionForm.trialEndsAt),end=toMillis(subscriptionForm.subscriptionEndsAt);
   if((subscriptionForm.trialEndsAt&&Number.isNaN(trial))||(subscriptionForm.subscriptionEndsAt&&Number.isNaN(end))){window.alert('صيغة التاريخ غير صحيحة.');return;}
+  if(subscriptionForm.status==='trial'&&!trial){window.alert('حدد تاريخ نهاية التجربة المجانية.');return;}
+  if(subscriptionForm.status==='active'&&subscriptionForm.plan!=='free'&&!end){window.alert('حدد تاريخ نهاية الاشتراك المدفوع.');return;}
   action('adminUpdateSubscription',{shopId:item.id,plan:subscriptionForm.plan,status:subscriptionForm.status,trialEndsAtMillis:trial,subscriptionEndsAtMillis:end});
  };
  return <div className="detail-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)onClose();}}>
