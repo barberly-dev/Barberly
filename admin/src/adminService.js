@@ -102,6 +102,12 @@ async function updateSubscription({ db, actorUid, payload }) {
   if (!['free', 'trial', 'active', 'expired', 'cancelled'].includes(payload.status)) {
     throw new Error('حالة الاشتراك غير صالحة.');
   }
+  if (payload.status === 'trial' && !payload.trialEndsAtMillis) {
+    throw new Error('حدد تاريخ نهاية التجربة قبل حفظ الاشتراك.');
+  }
+  if (payload.status === 'active' && payload.plan !== 'free' && !payload.subscriptionEndsAtMillis) {
+    throw new Error('حدد تاريخ نهاية الاشتراك المدفوع قبل تفعيله.');
+  }
   const changes = {
     plan: payload.plan,
     subscriptionStatus: payload.status,
