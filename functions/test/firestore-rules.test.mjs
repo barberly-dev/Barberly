@@ -1117,6 +1117,19 @@ test('platform owner can update approved records and append immutable audit logs
     updatedAt: serverTimestamp(),
     updatedBy: 'platform-owner',
   }));
+  await assertFails(updateDoc(doc(owner, 'shops/shop-a'), {
+    plan: 'free',
+    subscriptionStatus: 'free',
+    updatedAt: serverTimestamp(),
+    updatedBy: 'platform-owner',
+  }));
+  await assertFails(updateDoc(doc(owner, 'shops/shop-a'), {
+    plan: 'free',
+    subscriptionStatus: 'active',
+    subscriptionEndsAt: Timestamp.fromMillis(Date.now() + 30 * 86400000),
+    updatedAt: serverTimestamp(),
+    updatedBy: 'platform-owner',
+  }));
   await assertSucceeds(updateDoc(doc(owner, 'profiles/customer-profile'), {
     platformStatus: 'suspended',
     updatedAt: serverTimestamp(),
