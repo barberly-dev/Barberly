@@ -285,7 +285,7 @@ function Detail({item,onClose,onAction,busy}){
    {item.kind==='اشتراك محل'&&<div className="detail-actions"><b>إدارة الخطة وفترة التجربة</b>
     <form className="admin-form" onSubmit={saveSubscription}>
      <label>الخطة<select value={subscriptionForm.plan} onChange={e=>setSubscriptionForm({...subscriptionForm,plan:e.target.value})}><option value="free">مجانية</option><option value="monthly">شهرية</option><option value="yearly">سنوية</option></select></label>
-     <label>حالة الاشتراك<select value={subscriptionForm.status} onChange={e=>setSubscriptionForm({...subscriptionForm,status:e.target.value})}><option value="trial">تجريبي</option><option value="active">نشط</option><option value="expired">منتهٍ</option><option value="cancelled">ملغى</option><option value="free">مجاني</option></select></label>
+     <label>حالة الاشتراك<select value={subscriptionForm.status} onChange={e=>setSubscriptionForm({...subscriptionForm,status:e.target.value})}><option value="trial">تجريبي</option><option value="active">نشط</option><option value="expired">منتهٍ</option><option value="cancelled">ملغى</option></select></label>
      <label>نهاية التجربة<input type="date" value={subscriptionForm.trialEndsAt} onChange={e=>setSubscriptionForm({...subscriptionForm,trialEndsAt:e.target.value})}/></label>
      <label>نهاية الاشتراك<input type="date" value={subscriptionForm.subscriptionEndsAt} onChange={e=>setSubscriptionForm({...subscriptionForm,subscriptionEndsAt:e.target.value})}/></label>
      <button className="primary" disabled={busy}>حفظ الاشتراك</button>
