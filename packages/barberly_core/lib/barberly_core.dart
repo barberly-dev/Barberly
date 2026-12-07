@@ -2231,7 +2231,8 @@ class _QueueTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final open = shop['status'] == 'open';
+    final subscriptionActive = isShopSubscriptionActive(shop);
+    final open = shop['status'] == 'open' && subscriptionActive;
     final queue = FirebaseFirestore.instance
         .collection('shops')
         .doc(shopId)
@@ -2241,10 +2242,12 @@ class _QueueTab extends StatelessWidget {
     return ListView(padding: const EdgeInsets.all(18), children: [
       _WelcomeCard(
           title: 'لوحة التحكم',
-          subtitle: open
-              ? 'المحل مفتوح ويستقبل الحجوزات'
-              : 'المحل متوقف مؤقتاً عن استقبال الحجوزات',
-          status: open ? 'مفتوح' : 'مغلق',
+          subtitle: !subscriptionActive
+              ? 'الاشتراك غير نشط؛ لا يمكن استقبال حجوزات جديدة'
+              : open
+                  ? 'المحل مفتوح ويستقبل الحجوزات'
+                  : 'المحل متوقف مؤقتاً عن استقبال الحجوزات',
+          status: !subscriptionActive ? 'الاشتراك منتهٍ' : open ? 'مفتوح' : 'مغلق',
           isOpen: open),
       if ((shop['subscriptionStatus'] as String? ?? '') != 'free')
         _ShopSubscriptionNotice(shop: shop),
@@ -2268,7 +2271,7 @@ class _QueueTab extends StatelessWidget {
             child: Text('قائمة الأدوار',
                 style: Theme.of(context).textTheme.titleLarge)),
         TextButton.icon(
-            onPressed: () => _walkIn(context),
+            onPressed: open ? () => _walkIn(context) : null,
             icon: const Icon(Icons.person_add_alt_1),
             label: const Text('زبون حاضر')),
       ]),
