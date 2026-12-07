@@ -102,14 +102,18 @@ async function updateSubscription({ db, actorUid, payload }) {
   if (!['trial', 'active', 'expired', 'cancelled'].includes(payload.status)) {
     throw new Error('حالة الاشتراك غير صالحة.');
   }
-  if (payload.status === 'trial' && !payload.trialEndsAtMillis) {
-    throw new Error('حدد تاريخ نهاية التجربة قبل حفظ الاشتراك.');
+  if (payload.status === 'trial'
+      && (!Number.isFinite(Number(payload.trialEndsAtMillis))
+        || Number(payload.trialEndsAtMillis) <= Date.now())) {
+    throw new Error('تاريخ نهاية التجربة يجب أن يكون في المستقبل.');
   }
   if (payload.status === 'active' && payload.plan === 'free') {
     throw new Error('اختر الخطة الشهرية أو السنوية لتفعيل الاشتراك.');
   }
-  if (payload.status === 'active' && !payload.subscriptionEndsAtMillis) {
-    throw new Error('حدد تاريخ نهاية الاشتراك المدفوع قبل تفعيله.');
+  if (payload.status === 'active'
+      && (!Number.isFinite(Number(payload.subscriptionEndsAtMillis))
+        || Number(payload.subscriptionEndsAtMillis) <= Date.now())) {
+    throw new Error('تاريخ نهاية الاشتراك يجب أن يكون في المستقبل.');
   }
   const changes = {
     plan: payload.plan,
