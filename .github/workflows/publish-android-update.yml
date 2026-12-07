@@ -1,7 +1,15 @@
 name: Publish BARBERLY Android update
 
 on:
-  # Publishing is deliberately manual; ordinary commits must never create releases or tags.
+  # A reviewed production merge creates the next signed Android release.
+  # Local feature branches and pull requests never publish release assets.
+  push:
+    branches: [main]
+    paths:
+      - 'apps/barber/pubspec.yaml'
+      - 'apps/customer/pubspec.yaml'
+      - 'packages/barberly_core/lib/**'
+      - '.github/workflows/publish-android-update.yml'
   workflow_dispatch:
 
 permissions:
@@ -156,36 +164,33 @@ jobs:
           "$APKSIGNER" verify --print-certs "$APK"
           sha256sum "$APK"
 
-      - name: Verify compatibility with the original 1.1.4 installation
+      - name: Verify compatibility with the existing V2.0.0 installation
         shell: bash
         env:
           APP: ${{ matrix.app }}
           GH_TOKEN: ${{ secrets.BARBERLY_UPDATES_TOKEN }}
         run: |
           set -euo pipefail
-          test -n "$GH_TOKEN" || { echo "::error::BARBERLY_UPDATES_TOKEN is required to verify the original signing certificate."; exit 1; }
+          test -n "$GH_TOKEN" || { echo "::error::BARBERLY_UPDATES_TOKEN is required to verify the existing signing certificate."; exit 1; }
           if [[ "$APP" == "barber" ]]; then
             APK_NAME=barberly-barber.apk
             CURRENT_APK=release-output/barberly-barber.apk
             EXPECTED_PACKAGE=com.barberly.barberly_barber
+            EXPECTED_BASELINE_SHA256=ccdcfc570084c3ac917adf41d9e846c745ad918f5dbeb7d0e83c6e11cd3136e5
           else
             APK_NAME=barberly-customer.apk
             CURRENT_APK=release-output/barberly-customer.apk
             EXPECTED_PACKAGE=com.barberly.barberly_customer
+            EXPECTED_BASELINE_SHA256=9d00ce8d9e93c34cc7ac6084e9aef6ce429726a8938cbbd637a057056630a806
           fi
-          BASELINE_DIR="$RUNNER_TEMP/barberly-1.1.4-baseline"
+          BASELINE_DIR="$RUNNER_TEMP/barberly-2.0.0-baseline"
           mkdir -p "$BASELINE_DIR"
-          BASELINE_REPO=boufatis-school-pass/BARBERLY-Updates
-          gh release download V1.1.4 --repo "$BASELINE_REPO" --pattern "$APK_NAME" --dir "$BASELINE_DIR"
-          if [[ "$APP" == "barber" ]]; then
-            EXPECTED_BASELINE_SHA256=94f4ec81c62f98f9bd3af47facd7fe027c29160fe61c2710fcb883d28f1c6c3c
-          else
-            EXPECTED_BASELINE_SHA256=e8c46114da84735d938f727ab6cc1984d059973ee7d19d6be2d808157add5769
-          fi
+          BASELINE_REPO=barberly-dev/BARBERLY-Updates
+          gh release download V2.0.0 --repo "$BASELINE_REPO" --pattern "$APK_NAME" --dir "$BASELINE_DIR"
           ACTUAL_BASELINE_SHA256="$(sha256sum "$BASELINE_DIR/$APK_NAME" | cut -d' ' -f1)"
-          test "$ACTUAL_BASELINE_SHA256" = "$EXPECTED_BASELINE_SHA256" || { echo "::error::The downloaded V1.1.4 baseline does not match the original published APK."; exit 1; }
+          test "$ACTUAL_BASELINE_SHA256" = "$EXPECTED_BASELINE_SHA256" || { echo "::error::The V2.0.0 baseline does not match the verified published APK."; exit 1; }
           BASELINE_APK="$BASELINE_DIR/$APK_NAME"
-          test -s "$BASELINE_APK" || { echo "::error::The original V1.1.4 $APK_NAME baseline is missing from boufatis-school-pass/BARBERLY-Updates."; exit 1; }
+          test -s "$BASELINE_APK"
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
           AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
@@ -195,13 +200,13 @@ jobs:
           BASELINE_CERT="$("$APKSIGNER" verify --print-certs "$BASELINE_APK" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
           test -n "$CURRENT_CERT" && test -n "$BASELINE_CERT"
           if [[ "$CURRENT_CERT" != "$BASELINE_CERT" ]]; then
-            echo "::error::Signing certificate mismatch with the installed V1.1.4 app. Refusing to publish an incompatible update."
+            echo "::error::Signing certificate mismatch with V2.0.0. Refusing to publish an APK that cannot update that installation."
             exit 1
           fi
           BASELINE_PACKAGE="$("$AAPT" dump badging "$BASELINE_APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n1)"
-          test "$BASELINE_PACKAGE" = "$EXPECTED_PACKAGE" || { echo "::error::The V1.1.4 baseline APK has the wrong application ID."; exit 1; }
-          echo "Verified original V1.1.4 signing certificate and package identity for $APP."
- 
+          test "$BASELINE_PACKAGE" = "$EXPECTED_PACKAGE" || { echo "::error::The V2.0.0 baseline APK has the wrong application ID."; exit 1; }
+          echo "Verified V2.0.0 signing certificate and package identity for $APP."
+
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
