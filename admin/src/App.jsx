@@ -24,8 +24,12 @@ function downloadCsv(name, headers, rows) {
 function subscriptionOf(shop) {
  const raw=shop.subscriptionStatus||shop.subscription?.status||shop.planStatus||'غير محدد';
  const plan=shop.plan||shop.subscription?.plan||shop.subscriptionPlan||'—';
- const end=shop.subscriptionEndsAt||shop.currentPeriodEnd||shop.trialEndsAt||shop.trialEnd||null;
- return {status:raw,plan,end,trial:!!(shop.trialEndsAt||shop.trialEnd),shop};
+ const trialStartedAt=shop.trialStartedAt||null;
+ const computedTrialEnd=trialStartedAt?new Date(dateValue(trialStartedAt)+14*24*60*60*1000):null;
+ const end=shop.subscriptionEndsAt||shop.currentPeriodEnd||shop.trialEndsAt||shop.trialEnd||computedTrialEnd;
+ const endMillis=end?dateValue(end):0;
+ const expired=!['trial','active'].includes(raw)||(raw==='trial'&&(!endMillis||endMillis<=Date.now()))||(raw==='active'&&(!['monthly','yearly'].includes(plan)||!endMillis||endMillis<=Date.now()));
+ return {status:expired?'expired':raw,plan,end,trial:raw==='trial'||!!(shop.trialStartedAt||shop.trialEndsAt||shop.trialEnd),shop};
 }
 export default function App(){
  const [user,setUser]=useState(null),[allowed,setAllowed]=useState(false),[checking,setChecking]=useState(true);
@@ -228,7 +232,7 @@ function Detail({item,onClose,onAction,busy}){
  const [subscriptionForm,setSubscriptionForm]=useState({
   plan:item.plan||item.subscriptionPlan||'free',
   status:item.subscriptionStatus||'trial',
-  trialEndsAt:inputDate(item.trialEndsAt||item.trialEnd),
+  trialEndsAt:inputDate(item.trialEndsAt||item.trialEnd||(item.trialStartedAt?new Date(dateValue(item.trialStartedAt)+14*24*60*60*1000):null)),
   subscriptionEndsAt:inputDate(item.subscriptionEndsAt||item.currentPeriodEnd),
  });
  const nextStates={waiting:['called','cancelled','skipped'],called:['serving','cancelled','skipped'],serving:['completed']};
@@ -248,6 +252,9 @@ function Detail({item,onClose,onAction,busy}){
   const toMillis=v=>v?Date.parse(v+'T23:59:59.000Z'):null;
   const trial=toMillis(subscriptionForm.trialEndsAt),end=toMillis(subscriptionForm.subscriptionEndsAt);
   if((subscriptionForm.trialEndsAt&&Number.isNaN(trial))||(subscriptionForm.subscriptionEndsAt&&Number.isNaN(end))){window.alert('صيغة التاريخ غير صحيحة.');return;}
+  if(subscriptionForm.status==='trial'&&(!trial||trial<=Date.now())){window.alert('حدد تاريخ نهاية للتجربة يقع في المستقبل.');return;}
+  if(subscriptionForm.status==='active'&&subscriptionForm.plan==='free'){window.alert('اختر الخطة الشهرية أو السنوية لتفعيل الاشتراك.');return;}
+  if(subscriptionForm.status==='active'&&(!end||end<=Date.now())){window.alert('حدد تاريخ نهاية للاشتراك يقع في المستقبل.');return;}
   action('adminUpdateSubscription',{shopId:item.id,plan:subscriptionForm.plan,status:subscriptionForm.status,trialEndsAtMillis:trial,subscriptionEndsAtMillis:end});
  };
  return <div className="detail-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)onClose();}}>
@@ -278,7 +285,7 @@ function Detail({item,onClose,onAction,busy}){
    {item.kind==='اشتراك محل'&&<div className="detail-actions"><b>إدارة الخطة وفترة التجربة</b>
     <form className="admin-form" onSubmit={saveSubscription}>
      <label>الخطة<select value={subscriptionForm.plan} onChange={e=>setSubscriptionForm({...subscriptionForm,plan:e.target.value})}><option value="free">مجانية</option><option value="monthly">شهرية</option><option value="yearly">سنوية</option></select></label>
-     <label>حالة الاشتراك<select value={subscriptionForm.status} onChange={e=>setSubscriptionForm({...subscriptionForm,status:e.target.value})}><option value="trial">تجريبي</option><option value="active">نشط</option><option value="expired">منتهٍ</option><option value="cancelled">ملغى</option><option value="free">مجاني</option></select></label>
+     <label>حالة الاشتراك<select value={subscriptionForm.status} onChange={e=>setSubscriptionForm({...subscriptionForm,status:e.target.value})}><option value="trial">تجريبي</option><option value="active">نشط</option><option value="expired">منتهٍ</option><option value="cancelled">ملغى</option></select></label>
      <label>نهاية التجربة<input type="date" value={subscriptionForm.trialEndsAt} onChange={e=>setSubscriptionForm({...subscriptionForm,trialEndsAt:e.target.value})}/></label>
      <label>نهاية الاشتراك<input type="date" value={subscriptionForm.subscriptionEndsAt} onChange={e=>setSubscriptionForm({...subscriptionForm,subscriptionEndsAt:e.target.value})}/></label>
      <button className="primary" disabled={busy}>حفظ الاشتراك</button>

@@ -2,12 +2,31 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
-      return request.auth != null && request.auth.token.email_verified == true;
+      // BARBERLY accounts are checked by the barber in person; no email/SMS
+      // verification is required to create or use an account.
+      return request.auth != null;
+    }
+
+    function phonePasswordAccount() {
+      return request.auth.token.email is string
+        && request.auth.token.email.matches(
+          '^phone_213[0-9]{9}@phone\\.barberly\\.invalid$'
+        );
+    }
+
+    function validProfileEmail() {
+      return (phonePasswordAccount() && request.resource.data.email == null)
+        || (request.auth.token.email is string
+          && request.resource.data.email == request.auth.token.email)
+        || (request.auth.token.email == null
+          && request.resource.data.email == null);
     }
 
     // Only project-owner-provisioned records grant platform administration.
     function isAdmin() {
+      // Keep owner/dashboard access restricted to the verified platform owner.
       return signedIn()
+        && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
         && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'owner';
     }
@@ -30,6 +49,24 @@ service cloud.firestore {
 
     function shopPath(shopId) {
       return /databases/$(database)/documents/shops/$(shopId);
+    }
+
+    // Subscription expiry is enforced by Firestore itself, not only by client UI.
+    function subscriptionActive(shopId) {
+      let shop = get(shopPath(shopId)).data;
+      return ('subscriptionStatus' in shop) && (
+        (shop.subscriptionStatus == 'trial' && (
+          ('trialEndsAt' in shop && shop.trialEndsAt is timestamp
+            && shop.trialEndsAt > request.time)
+          || (!('trialEndsAt' in shop) && 'trialStartedAt' in shop
+            && shop.trialStartedAt is timestamp
+            && shop.trialStartedAt + duration.value(14, 'd') > request.time)
+        ))
+        || (shop.subscriptionStatus == 'active'
+          && ('plan' in shop) && shop.plan in ['monthly', 'yearly']
+          && 'subscriptionEndsAt' in shop && shop.subscriptionEndsAt is timestamp
+          && shop.subscriptionEndsAt > request.time)
+      );
     }
 
     function memberPath(shopId, uid) {
@@ -63,8 +100,7 @@ service cloud.firestore {
 
     function validProfile(uid) {
       return request.resource.data.uid == uid
-        && request.resource.data.email is string
-        && request.resource.data.email == request.auth.token.email
+        && validProfileEmail()
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.phoneNumber is string
@@ -174,7 +210,7 @@ service cloud.firestore {
         self(uid) && platformUser()
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.role == resource.data.role
-        && request.resource.data.email == request.auth.token.email
+        && validProfileEmail()
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.phoneNumber is string
@@ -214,6 +250,9 @@ service cloud.firestore {
         && !('shopId' in get(profilePath(request.auth.uid)).data)
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.status == 'open'
+        && request.resource.data.subscriptionStatus == 'trial'
+        && request.resource.data.plan == 'free'
+        && request.resource.data.trialStartedAt == request.time
         && request.resource.data.name is string
         && request.resource.data.city is string
         && getAfter(memberPath(shopId, request.auth.uid)).data.role == 'owner'
@@ -253,11 +292,27 @@ service cloud.firestore {
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan'])
           || request.resource.data.plan in ['free', 'monthly', 'yearly'])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['subscriptionStatus'])
-          || request.resource.data.subscriptionStatus in ['free', 'trial', 'active', 'expired', 'cancelled'])
+          || request.resource.data.subscriptionStatus in ['trial', 'active', 'expired', 'cancelled'])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['trialEndsAt'])
           || request.resource.data.trialEndsAt == null || request.resource.data.trialEndsAt is timestamp)
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['subscriptionEndsAt'])
           || request.resource.data.subscriptionEndsAt == null || request.resource.data.subscriptionEndsAt is timestamp)
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'plan', 'subscriptionStatus', 'trialEndsAt', 'subscriptionEndsAt'
+          ])
+          || (
+            (request.resource.data.subscriptionStatus == 'trial'
+              && request.resource.data.plan in ['free', 'monthly', 'yearly']
+              && (request.resource.data.trialEndsAt is timestamp
+                && request.resource.data.trialEndsAt > request.time))
+            || (request.resource.data.subscriptionStatus == 'active'
+              && request.resource.data.plan in ['monthly', 'yearly']
+              && request.resource.data.subscriptionEndsAt is timestamp
+              && request.resource.data.subscriptionEndsAt > request.time)
+            || request.resource.data.subscriptionStatus in ['expired', 'cancelled']
+          )
+        )
       );
       allow delete: if false;
 
@@ -385,6 +440,7 @@ service cloud.firestore {
           && getAfter(metaPath(shopId)).data.lastReservationId == reservationId
           && getAfter(metaPath(shopId)).data.activeCount == get(metaPath(shopId)).data.activeCount + 1
           && get(shopPath(shopId)).data.status == 'open'
+          && subscriptionActive(shopId)
           && (
             (request.resource.data.source == 'remote'
               && request.resource.data.customerId == request.auth.uid
@@ -481,7 +537,8 @@ service cloud.firestore {
     }
 
     match /admins/{uid} {
-      allow get: if self(uid);
+      // Owners must have a verified email before reading their owner grant.
+      allow get: if self(uid) && request.auth.token.email_verified == true;
       allow list, create, update, delete: if false;
     }
 

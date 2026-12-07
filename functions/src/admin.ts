@@ -1,4 +1,3 @@
-import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { canTransitionReservation, isTerminalReservationStatus, activeReservationMatches } from './queue';
@@ -117,12 +116,10 @@ export const adminSetAccountStatus = onCall({ region: REGION }, async (request) 
   const [profile, admin] = await Promise.all([profileRef.get(), adminRef.get()]);
   if (!profile.exists) throw new HttpsError('not-found', 'ملف الحساب غير موجود.');
   if (admin.exists) throw new HttpsError('failed-precondition', 'لا يمكن تعليق حساب إداري من لوحة المنصة.');
-  let authUser;
-  try { authUser = await getAuth().getUser(targetUid); }
-  catch { throw new HttpsError('not-found', 'حساب المصادقة غير موجود.'); }
-  const previousDisabled = authUser.disabled;
+  const previousStatus = profile.data()?.platformStatus ?? 'active';
   try {
-    await getAuth().updateUser(targetUid, { disabled: suspended });
+    // BARBERLY suspension is enforced by platformStatus and app security rules.
+    // Keep Firebase Authentication enabled so the user can still sign in.
     await profileRef.set({
       platformStatus: suspended ? 'suspended' : 'active',
       suspendedAt: suspended ? FieldValue.serverTimestamp() : FieldValue.delete(),
@@ -130,13 +127,12 @@ export const adminSetAccountStatus = onCall({ region: REGION }, async (request) 
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
     await audit(actor, suspended ? 'account.suspend' : 'account.reactivate', 'profile', targetUid,
-      { platformStatus: profile.data()?.platformStatus ?? 'active', authDisabled: previousDisabled },
-      { platformStatus: suspended ? 'suspended' : 'active', authDisabled: suspended });
+      { platformStatus: previousStatus, authDisabled: false },
+      { platformStatus: suspended ? 'suspended' : 'active', authDisabled: false });
   } catch (error) {
-    await getAuth().updateUser(targetUid, { disabled: previousDisabled }).catch(() => undefined);
-    throw new HttpsError('internal', 'تعذر حفظ تغيير حالة الحساب؛ تمت محاولة إعادة حالة تسجيل الدخول السابقة.');
+    throw new HttpsError('internal', 'تعذر حفظ حالة الحساب داخل BARBERLY. لم يتم تعطيل تسجيل الدخول إلى Firebase.');
   }
-  return { success: true, suspended };
+  return { success: true, suspended, authDisabled: false };
 });
 
 export const adminUpdateSubscription = onCall({ region: REGION }, async (request) => {
@@ -152,11 +148,14 @@ export const adminUpdateSubscription = onCall({ region: REGION }, async (request
   }
   const trialEndsAt = millis(request.data?.trialEndsAtMillis, 'trialEndsAt');
   const subscriptionEndsAt = millis(request.data?.subscriptionEndsAtMillis, 'subscriptionEndsAt');
-  if (status === 'trial' && !trialEndsAt) {
-    throw new HttpsError('invalid-argument', 'حدد تاريخ نهاية الفترة التجريبية.');
+  if (status === 'trial' && (!trialEndsAt || trialEndsAt.toMillis() <= Date.now())) {
+    throw new HttpsError('invalid-argument', 'يجب أن يكون تاريخ نهاية الفترة التجريبية في المستقبل.');
   }
-  if (status === 'active' && plan !== 'free' && !subscriptionEndsAt) {
-    throw new HttpsError('invalid-argument', 'حدد تاريخ نهاية الاشتراك المدفوع.');
+  if (status === 'active' && plan === 'free') {
+    throw new HttpsError('invalid-argument', 'يجب اختيار الخطة الشهرية أو السنوية لتفعيل الاشتراك.');
+  }
+  if (status === 'active' && (!subscriptionEndsAt || subscriptionEndsAt.toMillis() <= Date.now())) {
+    throw new HttpsError('invalid-argument', 'يجب أن يكون تاريخ نهاية الاشتراك المدفوع في المستقبل.');
   }
   const shopRef = db().doc('shops/' + shopId);
   let before: Record<string, unknown> = {};

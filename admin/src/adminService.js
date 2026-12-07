@@ -99,8 +99,21 @@ async function updateAccount({ db, actorUid, payload, suspended }) {
 async function updateSubscription({ db, actorUid, payload }) {
   const shopId = requireText(payload.shopId, 'معرّف المحل', 1, 160);
   if (!['free', 'monthly', 'yearly'].includes(payload.plan)) throw new Error('الخطة غير صالحة.');
-  if (!['free', 'trial', 'active', 'expired', 'cancelled'].includes(payload.status)) {
+  if (!['trial', 'active', 'expired', 'cancelled'].includes(payload.status)) {
     throw new Error('حالة الاشتراك غير صالحة.');
+  }
+  if (payload.status === 'trial'
+      && (!Number.isFinite(Number(payload.trialEndsAtMillis))
+        || Number(payload.trialEndsAtMillis) <= Date.now())) {
+    throw new Error('تاريخ نهاية التجربة يجب أن يكون في المستقبل.');
+  }
+  if (payload.status === 'active' && payload.plan === 'free') {
+    throw new Error('اختر الخطة الشهرية أو السنوية لتفعيل الاشتراك.');
+  }
+  if (payload.status === 'active'
+      && (!Number.isFinite(Number(payload.subscriptionEndsAtMillis))
+        || Number(payload.subscriptionEndsAtMillis) <= Date.now())) {
+    throw new Error('تاريخ نهاية الاشتراك يجب أن يكون في المستقبل.');
   }
   const changes = {
     plan: payload.plan,

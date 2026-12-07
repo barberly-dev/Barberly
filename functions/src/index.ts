@@ -40,22 +40,30 @@ function queueInteger(value: unknown, min: number, max: number): number {
 
 function assertSubscriptionActive(shopData: Record<string, unknown>): void {
   const status = shopData.subscriptionStatus;
-  if (status === undefined || status === null || status === '') return;
-  if (status === 'expired' || status === 'cancelled') {
-    throw new HttpsError('failed-precondition', 'انتهى اشتراك هذا المحل أو تم إلغاؤه. حدّث الاشتراك قبل استقبال حجوزات جديدة.');
-  }
   if (status === 'trial') {
-    const end = shopData.trialEndsAt;
-    if (!(end instanceof Timestamp) || end.toMillis() <= Date.now()) {
+    const explicitEnd = shopData.trialEndsAt;
+    const startedAt = shopData.trialStartedAt;
+    const endMillis = explicitEnd instanceof Timestamp
+      ? explicitEnd.toMillis()
+      : startedAt instanceof Timestamp
+        ? startedAt.toMillis() + 14 * 24 * 60 * 60 * 1000
+        : 0;
+    if (endMillis <= Date.now()) {
       throw new HttpsError('failed-precondition', 'انتهت الفترة التجريبية لهذا المحل. يجب تفعيل اشتراك جديد.');
     }
+    return;
   }
-  if (status === 'active' && shopData.plan !== 'free') {
+  if (status === 'active') {
+    if (!['monthly', 'yearly'].includes(String(shopData.plan))) {
+      throw new HttpsError('failed-precondition', 'اختر خطة شهرية أو سنوية لتفعيل الاشتراك.');
+    }
     const end = shopData.subscriptionEndsAt;
     if (!(end instanceof Timestamp) || end.toMillis() <= Date.now()) {
       throw new HttpsError('failed-precondition', 'انتهت صلاحية الاشتراك. حدّث تاريخ الانتهاء قبل استقبال حجوزات جديدة.');
     }
+    return;
   }
+  throw new HttpsError('failed-precondition', 'هذا المحل لا يملك اشتراكاً صالحاً لاستقبال الحجوزات.');
 }
 
 function readQueueState(
@@ -102,6 +110,11 @@ export const createShop = onCall({ region: REGION }, async (request) => {
       city,
       phone,
       status: 'open',
+      subscriptionStatus: 'trial',
+      plan: 'free',
+      subscriptionPlan: 'free',
+      trialStartedAt: FieldValue.serverTimestamp(),
+      trialEndsAt: Timestamp.fromMillis(Date.now() + 14 * 24 * 60 * 60 * 1000),
       queueCapacity: 25,
       averageServiceMinutes: 20,
       createdAt: FieldValue.serverTimestamp(),

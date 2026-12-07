@@ -1,7 +1,70 @@
 import 'package:barberly_core/spark_backend.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('isShopSubscriptionActive', () {
+    final now = DateTime.utc(2026, 12, 7, 12);
+    test('accepts a server-started trial before its 14-day expiry', () {
+      final startedAt = Timestamp.fromDate(now.subtract(const Duration(days: 13)));
+      expect(
+        isShopSubscriptionActive({
+          'subscriptionStatus': 'trial',
+          'plan': 'free',
+          'trialStartedAt': startedAt,
+        }, now: now),
+        isTrue,
+      );
+    });
+
+    test('rejects a server-started trial at and after its exact 14-day expiry', () {
+      final startedAt = Timestamp.fromDate(now.subtract(const Duration(days: 14)));
+      expect(
+        isShopSubscriptionActive({
+          'subscriptionStatus': 'trial',
+          'plan': 'free',
+          'trialStartedAt': startedAt,
+        }, now: now),
+        isFalse,
+      );
+    });
+
+    test('honors an explicit owner-managed trial end date', () {
+      expect(
+        isShopSubscriptionActive({
+          'subscriptionStatus': 'trial',
+          'trialStartedAt': Timestamp.fromDate(now.subtract(const Duration(days: 30))),
+          'trialEndsAt': Timestamp.fromDate(now.add(const Duration(days: 2))),
+        }, now: now),
+        isTrue,
+      );
+    });
+
+    test('requires an unexpired end date for paid active subscriptions', () {
+      expect(isShopSubscriptionActive({
+        'subscriptionStatus': 'active',
+        'plan': 'monthly',
+        'subscriptionEndsAt': Timestamp.fromDate(now.add(const Duration(days: 1))),
+      }, now: now), isTrue);
+      expect(isShopSubscriptionActive({
+        'subscriptionStatus': 'active',
+        'plan': 'yearly',
+        'subscriptionEndsAt': Timestamp.fromDate(now.subtract(const Duration(seconds: 1))),
+      }, now: now), isFalse);
+    });
+
+    test('rejects permanent free access and requires paid plans with an expiry', () {
+      expect(isShopSubscriptionActive({'subscriptionStatus': 'free'}, now: now), isFalse);
+      expect(isShopSubscriptionActive({
+        'subscriptionStatus': 'active',
+        'plan': 'free',
+        'subscriptionEndsAt': Timestamp.fromDate(now.add(const Duration(days: 30))),
+      }, now: now), isFalse);
+      expect(isShopSubscriptionActive({'subscriptionStatus': 'expired'}, now: now), isFalse);
+      expect(isShopSubscriptionActive({}, now: now), isFalse);
+    });
+  });
+
   group('requireMatchingActiveReservation', () {
     const shopId = 'shop-a';
     const reservationId = 'reservation-a';

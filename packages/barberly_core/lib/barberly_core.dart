@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_update.dart';
+import 'auth_identity.dart';
 import 'notifications.dart';
 import 'spark_backend.dart';
 
@@ -428,20 +429,6 @@ class _AuthGate extends StatelessWidget {
           }
           final user = snapshot.data;
           if (user == null) return _EmailAuthPage(role: role);
-          if (user.email == null || user.email!.isEmpty) {
-            return _LegacyAccountUpgradePage(
-              user: user,
-              role: role,
-              childBuilder: childBuilder,
-            );
-          }
-          if (!user.emailVerified) {
-            return _EmailVerificationPage(
-              user: user,
-              role: role,
-              childBuilder: childBuilder,
-            );
-          }
           return _ProfileGate(
             user: user,
             role: role,
@@ -571,6 +558,26 @@ class _ProfileCompletionPageState extends State<_ProfileCompletionPage> {
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    _loadPendingPhone();
+  }
+
+  Future<void> _loadPendingPhone() async {
+    try {
+      final authEmail = widget.user.email?.trim().toLowerCase() ?? '';
+      if (authEmail.isEmpty) return;
+      final prefs = await SharedPreferences.getInstance();
+      final pending = prefs.getString(_pendingPhoneKey(authEmail));
+      if (mounted && _phone.text.trim().isEmpty && pending != null) {
+        setState(() => _phone.text = pending);
+      }
+    } catch (_) {
+      // Keep manual phone entry available if local storage is unavailable.
+    }
+  }
+
+  @override
   void dispose() {
     _name.dispose();
     _phone.dispose();
@@ -586,10 +593,6 @@ class _ProfileCompletionPageState extends State<_ProfileCompletionPage> {
     }
     if (!_isValidAlgerianPhone(phoneInput)) {
       setState(() => _error = 'أدخل رقم هاتف جزائري صحيح للتواصل معك.');
-      return;
-    }
-    if (!widget.user.emailVerified || widget.user.email == null) {
-      setState(() => _error = 'أكد بريدك الإلكتروني أولاً قبل إكمال الحساب.');
       return;
     }
     setState(() {
@@ -616,7 +619,9 @@ class _ProfileCompletionPageState extends State<_ProfileCompletionPage> {
       final values = <String, dynamic>{
         'uid': widget.user.uid,
         'displayName': name,
-        'email': widget.user.email!.trim().toLowerCase(),
+        'email': isBarberlyPhonePasswordEmail(widget.user.email)
+            ? null
+            : widget.user.email?.trim().toLowerCase(),
         'phoneNumber': normalizeAlgerianPhone(phoneInput),
         'role': widget.role,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -625,6 +630,10 @@ class _ProfileCompletionPageState extends State<_ProfileCompletionPage> {
         values['createdAt'] = FieldValue.serverTimestamp();
       }
       await ref.set(values, SetOptions(merge: true));
+      if (widget.user.email != null) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_pendingPhoneKey(widget.user.email!));
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -1084,14 +1093,13 @@ class _EmailAuthPageState extends State<_EmailAuthPage> {
     super.dispose();
   }
 
-  bool _validEmail(String value) =>
-      RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value.trim());
-
   Future<void> _submit() async {
-    final email = _email.text.trim().toLowerCase();
+    final identifier = _email.text.trim();
+    final phoneIdentity = _isValidAlgerianPhone(identifier);
+    final authEmail = barberlyAuthEmailForIdentifier(identifier);
     final password = _password.text;
-    if (!_validEmail(email)) {
-      setState(() => _error = 'أدخل بريداً إلكترونياً صحيحاً.');
+    if (!isValidBarberlyLoginIdentifier(identifier)) {
+      setState(() => _error = 'أدخل بريداً إلكترونياً أو رقم هاتف جزائري صحيحاً.');
       return;
     }
     if (password.length < 6) {
@@ -1103,7 +1111,7 @@ class _EmailAuthPageState extends State<_EmailAuthPage> {
         setState(() => _error = 'اكتب اسمك الكامل.');
         return;
       }
-      if (!_isValidAlgerianPhone(_phone.text)) {
+      if (!phoneIdentity && !_isValidAlgerianPhone(_phone.text)) {
         setState(() => _error = 'أدخل رقم هاتف جزائري صحيح للتواصل معك.');
         return;
       }
@@ -1114,20 +1122,21 @@ class _EmailAuthPageState extends State<_EmailAuthPage> {
     });
     try {
       if (_registering) {
-        final normalizedPhone = normalizeAlgerianPhone(_phone.text);
+        final normalizedPhone = normalizeAlgerianPhone(
+          phoneIdentity ? identifier : _phone.text,
+        );
         final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_pendingPhoneKey(email), normalizedPhone);
+        await prefs.setString(_pendingPhoneKey(authEmail), normalizedPhone);
         final result =
             await FirebaseAuth.instance.createUserWithEmailAndPassword(
-          email: email,
+          email: authEmail,
           password: password,
         );
         final user = result.user!;
         await user.updateDisplayName(_name.text.trim());
-        await user.sendEmailVerification();
       } else {
         await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: email,
+          email: authEmail,
           password: password,
         );
       }
@@ -1180,28 +1189,31 @@ class _EmailAuthPageState extends State<_EmailAuthPage> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    TextField(
-                      controller: _phone,
-                      keyboardType: TextInputType.phone,
-                      textDirection: TextDirection.ltr,
-                      textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'رقم الهاتف للتواصل',
-                        hintText: '05XXXXXXXX',
-                        prefixIcon: Icon(Icons.phone_outlined),
+                    if (!_isValidAlgerianPhone(_email.text)) ...[
+                      TextField(
+                        controller: _phone,
+                        keyboardType: TextInputType.phone,
+                        textDirection: TextDirection.ltr,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'رقم الهاتف للتواصل',
+                          hintText: '05XXXXXXXX',
+                          prefixIcon: Icon(Icons.phone_outlined),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
+                      const SizedBox(height: 12),
+                    ],
                   ],
                   TextField(
                     controller: _email,
-                    keyboardType: TextInputType.emailAddress,
+                    keyboardType: TextInputType.text,
                     autocorrect: false,
                     textDirection: TextDirection.ltr,
                     textInputAction: TextInputAction.next,
+                    onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
-                      labelText: 'البريد الإلكتروني',
-                      hintText: 'name@example.com',
+                      labelText: 'البريد الإلكتروني أو رقم الهاتف',
+                      hintText: 'name@example.com أو 05XXXXXXXX',
                       prefixIcon: Icon(Icons.alternate_email_rounded),
                     ),
                   ),
@@ -1227,10 +1239,12 @@ class _EmailAuthPageState extends State<_EmailAuthPage> {
                   ),
                   if (_registering) ...[
                     const SizedBox(height: 9),
-                    const Text(
-                      'رقمك نستعملوه للتواصل فقط، وما كاين حتى تحقق عبر SMS.',
+                    Text(
+                      _isValidAlgerianPhone(_email.text)
+                          ? 'سيُستخدم هذا الرقم للدخول والتواصل. لا نطلب رمز SMS أو تأكيد بريد.'
+                          : 'رقم الهاتف مطلوب للتواصل فقط. لا نطلب رمز SMS أو تأكيد بريد.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, color: _muted),
+                      style: const TextStyle(fontSize: 11, color: _muted),
                     ),
                   ],
                   const SizedBox(height: 18),
@@ -1240,7 +1254,7 @@ class _EmailAuthPageState extends State<_EmailAuthPage> {
                         ? const _ButtonLoader()
                         : Text(
                             _registering
-                                ? 'إنشاء حساب وإرسال رابط التفعيل'
+                                ? 'إنشاء حساب'
                                 : 'دخول لحسابك',
                           ),
                   ),
@@ -1488,15 +1502,15 @@ String _authMessage(Object error) {
   if (error is FirebaseAuthException) {
     switch (error.code) {
       case 'invalid-email':
-        return 'البريد الإلكتروني غير صحيح.';
+        return 'البريد الإلكتروني أو رقم الهاتف غير صحيح.';
       case 'email-already-in-use':
-        return 'هذا البريد مسجل من قبل. سجّل الدخول بدل إنشاء حساب جديد.';
+        return 'هذا البريد أو رقم الهاتف مسجل من قبل. سجّل الدخول بدل إنشاء حساب جديد.';
       case 'weak-password':
         return 'اختار كلمة مرور أقوى، على الأقل 6 أحرف.';
       case 'user-not-found':
       case 'wrong-password':
       case 'invalid-credential':
-        return 'البريد أو كلمة المرور غير صحيحة.';
+        return 'رقم الهاتف أو البريد أو كلمة المرور غير صحيحة.';
       case 'user-disabled':
         return 'هذا الحساب موقوف. تواصل مع الدعم.';
       case 'too-many-requests':
@@ -1742,14 +1756,17 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                     title: 'المحل غير متاح',
                     body: 'تعذر العثور على بيانات هذا المحل.'));
           final name = shop['name'] as String? ?? widget.shopName;
-          final open = shop['status'] == 'open';
+          final subscriptionActive = isShopSubscriptionActive(shop);
+          final open = shop['status'] == 'open' && subscriptionActive;
           return ListView(padding: const EdgeInsets.all(20), children: [
             _WelcomeCard(
                 title: name,
-                subtitle: open
-                    ? 'المحل يستقبل الحجوزات'
-                    : 'المحل لا يستقبل الحجوزات حالياً',
-                status: open ? 'مفتوح' : 'مغلق',
+                subtitle: !subscriptionActive
+                    ? 'الاشتراك غير نشط، المحل لا يستقبل الحجوزات حالياً'
+                    : open
+                        ? 'المحل يستقبل الحجوزات'
+                        : 'المحل لا يستقبل الحجوزات حالياً',
+                status: !subscriptionActive ? 'الاشتراك منتهٍ' : open ? 'مفتوح' : 'مغلق',
                 isOpen: open),
             const SizedBox(height: 16),
             StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -2109,6 +2126,63 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
   }
 }
 
+class _ShopSubscriptionNotice extends StatelessWidget {
+  const _ShopSubscriptionNotice({required this.shop});
+  final Map<String, dynamic> shop;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = shop['subscriptionStatus'] as String? ?? '';
+    final explicitEnd = shop['trialEndsAt'] ?? shop['subscriptionEndsAt'];
+    final startedAt = shop['trialStartedAt'];
+    DateTime? end;
+    if (explicitEnd is Timestamp) {
+      end = explicitEnd.toDate();
+    } else if (status == 'trial' && startedAt is Timestamp) {
+      end = startedAt.toDate().add(const Duration(days: 14));
+    }
+    final active = isShopSubscriptionActive(shop);
+    final trial = status == 'trial';
+    final remaining = end == null ? null : end.difference(DateTime.now());
+    final days = remaining == null ? null : (remaining.inHours / 24).ceil();
+    final title = !active
+        ? 'الاشتراك غير نشط'
+        : trial
+            ? 'فترة تجريبية مجانية'
+            : 'الاشتراك نشط';
+    final message = !active
+        ? 'لا يمكن استقبال حجوزات جديدة. افتح لوحة المالك لتجديد الاشتراك أو مراجعة حالته.'
+        : trial
+            ? 'باقي ${days ?? '—'} يوم على نهاية التجربة المجانية.'
+            : end == null
+                ? 'اشتراكك نشط.'
+                : 'الاشتراك صالح إلى ${MaterialLocalizations.of(context).formatMediumDate(end)}.';
+    return Card(
+      color: active ? const Color(0xFFF0F6E8) : const Color(0xFFFFF0ED),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(children: [
+          Icon(
+            active ? Icons.workspace_premium_outlined : Icons.warning_amber_rounded,
+            color: active ? const Color(0xFF285A4B) : const Color(0xFFB54747),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(color: _ink, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 3),
+                Text(message, style: const TextStyle(color: _muted, fontSize: 12, height: 1.5)),
+              ],
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 class _QueueTab extends StatelessWidget {
   const _QueueTab({required this.shopId, required this.shop});
   final String shopId;
@@ -2171,7 +2245,8 @@ class _QueueTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final open = shop['status'] == 'open';
+    final subscriptionActive = isShopSubscriptionActive(shop);
+    final open = shop['status'] == 'open' && subscriptionActive;
     final queue = FirebaseFirestore.instance
         .collection('shops')
         .doc(shopId)
@@ -2181,11 +2256,15 @@ class _QueueTab extends StatelessWidget {
     return ListView(padding: const EdgeInsets.all(18), children: [
       _WelcomeCard(
           title: 'لوحة التحكم',
-          subtitle: open
-              ? 'المحل مفتوح ويستقبل الحجوزات'
-              : 'المحل متوقف مؤقتاً عن استقبال الحجوزات',
-          status: open ? 'مفتوح' : 'مغلق',
+          subtitle: !subscriptionActive
+              ? 'الاشتراك غير نشط؛ لا يمكن استقبال حجوزات جديدة'
+              : open
+                  ? 'المحل مفتوح ويستقبل الحجوزات'
+                  : 'المحل متوقف مؤقتاً عن استقبال الحجوزات',
+          status: !subscriptionActive ? 'الاشتراك منتهٍ' : open ? 'مفتوح' : 'مغلق',
           isOpen: open),
+      if ((shop['subscriptionStatus'] as String? ?? '') != 'free')
+        _ShopSubscriptionNotice(shop: shop),
       const SizedBox(height: 14),
       Row(children: [
         Expanded(
@@ -2206,7 +2285,7 @@ class _QueueTab extends StatelessWidget {
             child: Text('قائمة الأدوار',
                 style: Theme.of(context).textTheme.titleLarge)),
         TextButton.icon(
-            onPressed: () => _walkIn(context),
+            onPressed: open ? () => _walkIn(context) : null,
             icon: const Icon(Icons.person_add_alt_1),
             label: const Text('زبون حاضر')),
       ]),

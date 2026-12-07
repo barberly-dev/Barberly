@@ -86,6 +86,21 @@ async function expectFunctionError(name, data, idToken, expectedStatus) {
   );
 }
 
+test('Firebase Auth accepts internal phone/password aliases without email verification', async () => {
+  const uid = `phone-password-${randomBytes(6).toString('hex')}`;
+  const email = 'phone_213551234567@phone.barberly.invalid';
+  const user = await auth.createUser({
+    uid,
+    email,
+    password: 'Barberly-emulator-test-123!',
+    emailVerified: false,
+  });
+  createdUsers.push(uid);
+  assert.equal(user.email, email);
+  assert.equal(user.emailVerified, false);
+  assert.equal((await auth.getUserByEmail(email)).uid, uid);
+});
+
 test('callable backend supports the complete private-invitation and queue lifecycle', async () => {
   try {
     const barber = await createIdentity('barber');
@@ -123,6 +138,33 @@ test('callable backend supports the complete private-invitation and queue lifecy
     assert.equal(typeof shop.shopId, 'string');
     assert.ok(shop.shopId.length > 0);
     assert.equal(shop.shopName, 'BARBERLY Emulator Shop');
+    const createdShopData = (await db.doc(`shops/${shop.shopId}`).get()).data();
+    assert.equal(createdShopData?.subscriptionStatus, 'trial');
+    assert.equal(createdShopData?.plan, 'free');
+    assert.equal(createdShopData?.subscriptionPlan, 'free');
+    assert.ok(createdShopData?.trialStartedAt instanceof Timestamp);
+    assert.ok(createdShopData?.trialEndsAt instanceof Timestamp);
+    assert.ok(createdShopData.trialEndsAt.toMillis() > Date.now() + 13 * 86400000);
+    assert.ok(createdShopData.trialEndsAt.toMillis() <= Date.now() + 14 * 86400000 + 5000);
+    await db.doc(`shops/${shop.shopId}`).update({ subscriptionStatus: 'free' });
+    await expectFunctionError(
+      'createWalkInReservation',
+      { shopId: shop.shopId, customerName: 'Free Bypass Guest', customerPhone: '' },
+      barber.idToken,
+      'FAILED_PRECONDITION',
+    );
+    await db.doc(`shops/${shop.shopId}`).update({
+      subscriptionStatus: 'active', plan: 'free',
+    });
+    await expectFunctionError(
+      'createWalkInReservation',
+      { shopId: shop.shopId, customerName: 'Free Plan Bypass Guest', customerPhone: '' },
+      barber.idToken,
+      'FAILED_PRECONDITION',
+    );
+    await db.doc(`shops/${shop.shopId}`).update({
+      subscriptionStatus: 'trial', plan: 'free',
+    });
 
     const invitation = await callFunction(
       'createInvitation',
