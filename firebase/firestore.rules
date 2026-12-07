@@ -24,7 +24,9 @@ service cloud.firestore {
 
     // Only project-owner-provisioned records grant platform administration.
     function isAdmin() {
+      // Keep owner/dashboard access restricted to the verified platform owner.
       return signedIn()
+        && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
         && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'owner';
     }
