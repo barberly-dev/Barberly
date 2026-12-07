@@ -40,7 +40,6 @@ function queueInteger(value: unknown, min: number, max: number): number {
 
 function assertSubscriptionActive(shopData: Record<string, unknown>): void {
   const status = shopData.subscriptionStatus;
-  if (status === 'free') return;
   if (status === 'trial') {
     const explicitEnd = shopData.trialEndsAt;
     const startedAt = shopData.trialStartedAt;
@@ -55,7 +54,9 @@ function assertSubscriptionActive(shopData: Record<string, unknown>): void {
     return;
   }
   if (status === 'active') {
-    if (shopData.plan === 'free') return;
+    if (!['monthly', 'yearly'].includes(String(shopData.plan))) {
+      throw new HttpsError('failed-precondition', 'اختر خطة شهرية أو سنوية لتفعيل الاشتراك.');
+    }
     const end = shopData.subscriptionEndsAt;
     if (!(end instanceof Timestamp) || end.toMillis() <= Date.now()) {
       throw new HttpsError('failed-precondition', 'انتهت صلاحية الاشتراك. حدّث تاريخ الانتهاء قبل استقبال حجوزات جديدة.');
