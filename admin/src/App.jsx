@@ -253,7 +253,8 @@ function Detail({item,onClose,onAction,busy}){
   const trial=toMillis(subscriptionForm.trialEndsAt),end=toMillis(subscriptionForm.subscriptionEndsAt);
   if((subscriptionForm.trialEndsAt&&Number.isNaN(trial))||(subscriptionForm.subscriptionEndsAt&&Number.isNaN(end))){window.alert('صيغة التاريخ غير صحيحة.');return;}
   if(subscriptionForm.status==='trial'&&!trial){window.alert('حدد تاريخ نهاية التجربة المجانية.');return;}
-  if(subscriptionForm.status==='active'&&subscriptionForm.plan!=='free'&&!end){window.alert('حدد تاريخ نهاية الاشتراك المدفوع.');return;}
+  if(subscriptionForm.status==='active'&&subscriptionForm.plan==='free'){window.alert('اختر الخطة الشهرية أو السنوية لتفعيل الاشتراك.');return;}
+  if(subscriptionForm.status==='active'&&!end){window.alert('حدد تاريخ نهاية الاشتراك المدفوع.');return;}
   action('adminUpdateSubscription',{shopId:item.id,plan:subscriptionForm.plan,status:subscriptionForm.status,trialEndsAtMillis:trial,subscriptionEndsAtMillis:end});
  };
  return <div className="detail-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)onClose();}}>
