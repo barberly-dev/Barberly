@@ -28,7 +28,7 @@ function subscriptionOf(shop) {
  const computedTrialEnd=trialStartedAt?new Date(dateValue(trialStartedAt)+14*24*60*60*1000):null;
  const end=shop.subscriptionEndsAt||shop.currentPeriodEnd||shop.trialEndsAt||shop.trialEnd||computedTrialEnd;
  const endMillis=end?dateValue(end):0;
- const expired=raw==='trial'?(!endMillis||endMillis<=Date.now()):raw==='active'&&plan!=='free'?(!endMillis||endMillis<=Date.now()):false;
+ const expired=raw==='free'||(raw==='trial'&&(!endMillis||endMillis<=Date.now()))||(raw==='active'&&(!['monthly','yearly'].includes(plan)||!endMillis||endMillis<=Date.now()));
  return {status:expired?'expired':raw,plan,end,trial:raw==='trial'||!!(shop.trialStartedAt||shop.trialEndsAt||shop.trialEnd),shop};
 }
 export default function App(){
