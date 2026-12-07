@@ -40,7 +40,7 @@ beforeEach(async () => {
   await testEnv.clearFirestore();
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
-    await setDoc(doc(db, 'shops/shop-a'), { ownerId: 'barber-1', name: 'Shop A' });
+    await setDoc(doc(db, 'shops/shop-a'), { ownerId: 'barber-1', name: 'Shop A', ...activeTrialFields() });
     await setDoc(doc(db, 'shops/shop-a/members/barber-1'), { uid: 'barber-1', role: 'owner' });
     await setDoc(doc(db, 'shops/shop-a/members/customer-1'), { uid: 'customer-1', role: 'customer' });
     await setDoc(doc(db, 'shops/shop-a/reservations/res-customer-1'), {
@@ -86,6 +86,14 @@ function profile(uid, phoneNumber = '+213551234567') {
     role: 'customer',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
+  };
+}
+
+function activeTrialFields() {
+  return {
+    subscriptionStatus: 'trial',
+    plan: 'free',
+    trialStartedAt: Timestamp.fromMillis(Date.now() - 60_000),
   };
 }
 
@@ -172,6 +180,9 @@ test('Spark client can create a shop only as an atomic owner setup', async () =>
       city: 'Oran',
       phone: '',
       status: 'open',
+      subscriptionStatus: 'trial',
+      plan: 'free',
+      trialStartedAt: serverTimestamp(),
       queueCapacity: 25,
       averageServiceMinutes: 20,
       createdAt: serverTimestamp(),
@@ -197,6 +208,81 @@ test('Spark client can create a shop only as an atomic owner setup', async () =>
   await assertSucceeds(getDoc(doc(db, `shops/${shopRef.id}`)));
 });
 
+test('expired shop trials reject both remote and walk-in queue entries', async () => {
+  const customerId = 'expired-trial-customer';
+  const barberId = 'expired-trial-barber';
+  const shopId = 'expired-trial-shop';
+  const customer = signedIn(customerId);
+  const barber = signedIn(barberId);
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `profiles/${customerId}`), {
+      ...profile(customerId), shopId, shopName: 'Expired Trial Shop',
+    });
+    await setDoc(doc(admin, `profiles/${barberId}`), {
+      ...profile(barberId), role: 'barber',
+    });
+    await setDoc(doc(admin, `shops/${shopId}`), {
+      ownerId: barberId,
+      name: 'Expired Trial Shop',
+      status: 'open',
+      subscriptionStatus: 'trial',
+      plan: 'free',
+      trialStartedAt: Timestamp.fromMillis(Date.now() - 15 * 24 * 60 * 60 * 1000),
+      queueCapacity: 25,
+      averageServiceMinutes: 20,
+    });
+    await setDoc(doc(admin, `shops/${shopId}/members/${barberId}`), {
+      uid: barberId, role: 'owner',
+    });
+    await setDoc(doc(admin, `shops/${shopId}/members/${customerId}`), {
+      uid: customerId, role: 'customer',
+    });
+    await setDoc(doc(admin, `shops/${shopId}/meta/queue`), {
+      sequence: 0, activeCount: 0,
+    });
+  });
+
+  const remoteReservation = doc(collection(customer, `shops/${shopId}/reservations`));
+  const remoteActive = doc(customer, `activeReservations/${customerId}`);
+  const remoteQueue = doc(customer, `shops/${shopId}/publicQueue/${remoteReservation.id}`);
+  const remoteMeta = doc(customer, `shops/${shopId}/meta/queue`);
+  await assertFails(runTransaction(customer, async (tx) => {
+    await tx.get(doc(customer, `profiles/${customerId}`));
+    await tx.get(doc(customer, `shops/${shopId}/members/${customerId}`));
+    await tx.get(doc(customer, `shops/${shopId}`));
+    await tx.get(remoteActive);
+    await tx.get(remoteMeta);
+    tx.set(remoteReservation, {
+      shopId, customerId, customerName: 'Test User', customerPhone: '+213551234567',
+      queueNumber: 1, status: 'waiting', source: 'remote',
+      estimatedWaitMinutes: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    tx.set(remoteActive, {
+      shopId, reservationId: remoteReservation.id, customerId, createdAt: serverTimestamp(),
+    });
+    tx.set(remoteQueue, { queueNumber: 1, status: 'waiting', updatedAt: serverTimestamp() });
+    tx.update(remoteMeta, { sequence: 1, activeCount: 1, lastReservationId: remoteReservation.id });
+  }));
+
+  const walkInReservation = doc(collection(barber, `shops/${shopId}/reservations`));
+  const walkInQueue = doc(barber, `shops/${shopId}/publicQueue/${walkInReservation.id}`);
+  const walkInMeta = doc(barber, `shops/${shopId}/meta/queue`);
+  await assertFails(runTransaction(barber, async (tx) => {
+    await tx.get(doc(barber, `shops/${shopId}/members/${barberId}`));
+    await tx.get(doc(barber, `shops/${shopId}`));
+    await tx.get(walkInMeta);
+    tx.set(walkInReservation, {
+      shopId, customerId: null, customerName: 'Walk-in', customerPhone: '',
+      queueNumber: 1, status: 'waiting', source: 'walk_in',
+      estimatedWaitMinutes: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    tx.set(walkInQueue, { queueNumber: 1, status: 'waiting', updatedAt: serverTimestamp() });
+    tx.update(walkInMeta, { sequence: 1, activeCount: 1, lastReservationId: walkInReservation.id });
+  }));
+});
+
 test('a customer cannot reserve in a shop different from their profile link', async () => {
   const customerId = 'customer-multi-shop';
   const customer = signedIn(customerId);
@@ -211,6 +297,7 @@ test('a customer cannot reserve in a shop different from their profile link', as
       ownerId: 'barber-b',
       name: 'Shop B',
       status: 'open',
+      ...activeTrialFields(),
       queueCapacity: 25,
     });
     await setDoc(doc(admin, `shops/shop-b/members/${customerId}`), {
@@ -296,6 +383,9 @@ test('private invitation can be redeemed once and then reserve/cancel atomically
       city: 'Oran',
       phone: '',
       status: 'open',
+      subscriptionStatus: 'trial',
+      plan: 'free',
+      trialStartedAt: serverTimestamp(),
       queueCapacity: 25,
       averageServiceMinutes: 20,
       createdAt: serverTimestamp(),
@@ -631,6 +721,7 @@ test('customers cannot exceed the configured queue capacity through direct Fires
       name: 'Capacity Shop',
       city: 'Oran',
       status: 'open',
+      ...activeTrialFields(),
       queueCapacity: 1,
       averageServiceMinutes: 20,
     });
