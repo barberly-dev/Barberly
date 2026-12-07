@@ -61,6 +61,30 @@ void requireMatchingActiveReservation({
   }
 }
 
+/// Returns whether a shop may accept new queue entries at [now].
+/// Firestore rules remain authoritative; this is an early UI/client check.
+bool isShopSubscriptionActive(
+  Map<String, dynamic> shopData, {
+  DateTime? now,
+}) {
+  final current = now ?? DateTime.now();
+  final status = shopData['subscriptionStatus'];
+  if (status == 'free') return true;
+  if (status == 'trial') {
+    final explicitEnd = shopData['trialEndsAt'];
+    if (explicitEnd is Timestamp) return explicitEnd.toDate().isAfter(current);
+    final startedAt = shopData['trialStartedAt'];
+    return startedAt is Timestamp &&
+        startedAt.toDate().add(const Duration(days: 14)).isAfter(current);
+  }
+  if (status == 'active') {
+    if (shopData['plan'] == 'free') return true;
+    final end = shopData['subscriptionEndsAt'];
+    return end is Timestamp && end.toDate().isAfter(current);
+  }
+  return false;
+}
+
 /// Spark-compatible client operations. Every write is guarded by Firestore
 /// security rules and grouped into transactions where queue state changes.
 class SparkBackend {
@@ -92,6 +116,9 @@ class SparkBackend {
         'city': city.trim(),
         'phone': phone.trim(),
         'status': 'open',
+        'subscriptionStatus': 'trial',
+        'plan': 'free',
+        'trialStartedAt': FieldValue.serverTimestamp(),
         'queueCapacity': 25,
         'averageServiceMinutes': 20,
         'createdAt': FieldValue.serverTimestamp(),
@@ -249,6 +276,9 @@ class SparkBackend {
       if (!shop.exists || shop.data()?['status'] != 'open') {
         throw StateError('المحل مغلق ولا يستقبل الحجوزات حالياً.');
       }
+      if (!isShopSubscriptionActive(shop.data() ?? <String, dynamic>{})) {
+        throw StateError('انتهت الفترة التجريبية أو الاشتراك. تواصل مع إدارة BARBERLY لتجديده.');
+      }
       if (active.exists) {
         throw StateError('لديك حجز نشط بالفعل.');
       }
@@ -341,6 +371,9 @@ class SparkBackend {
       }
       if (!shop.exists || shop.data()?['status'] != 'open') {
         throw StateError('افتح المحل قبل إضافة زبون للطابور.');
+      }
+      if (!isShopSubscriptionActive(shop.data() ?? <String, dynamic>{})) {
+        throw StateError('انتهت الفترة التجريبية أو الاشتراك. تواصل مع إدارة BARBERLY لتجديده.');
       }
       final state = meta.data() ?? <String, dynamic>{};
       final capacity = requireQueueInteger(
