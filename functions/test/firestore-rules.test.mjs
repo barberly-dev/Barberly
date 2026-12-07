@@ -108,7 +108,27 @@ test('a user can create and update only their own limited profile fields', async
   await assertFails(updateDoc(doc(alice, 'profiles/alice'), { role: 'barber' }));
   await assertFails(getDoc(doc(alice, 'profiles/bob')));
   const unverified = signedInUnverified('unverified');
-  await assertFails(setDoc(doc(unverified, 'profiles/unverified'), profile('unverified')));
+  await assertSucceeds(setDoc(doc(unverified, 'profiles/unverified'), profile('unverified')));
+});
+
+test('phone-and-password accounts can create profiles without exposing their internal login alias', async () => {
+  const phoneAccount = testEnv.authenticatedContext('phone-password-user', {
+    email: 'phone_213551234567@phone.barberly.invalid',
+    email_verified: false,
+  }).firestore();
+  await assertSucceeds(setDoc(doc(phoneAccount, 'profiles/phone-password-user'), {
+    ...profile('phone-password-user'),
+    email: null,
+  }));
+  await assertSucceeds(updateDoc(doc(phoneAccount, 'profiles/phone-password-user'), {
+    displayName: 'Updated Phone User',
+    email: null,
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(phoneAccount, 'profiles/phone-password-user'), {
+    email: 'someone@example.com',
+    updatedAt: serverTimestamp(),
+  }));
 });
 
 test('shop documents are readable only by current members', async () => {
@@ -952,7 +972,7 @@ test('a customer already linked to a shop cannot redeem another shop invitation 
 });
 
 
-test('verified users can read BARBERLY update metadata but cannot publish it', async () => {
+test('authenticated users can read BARBERLY update metadata but cannot publish it', async () => {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), 'appUpdates/barber'), {
       enabled: true,
@@ -969,7 +989,7 @@ test('verified users can read BARBERLY update metadata but cannot publish it', a
   await assertFails(getDocs(collection(customer, 'appUpdates')));
 
   const unverified = signedInUnverified('unverified-update-reader');
-  await assertFails(getDoc(doc(unverified, 'appUpdates/barber')));
+  await assertSucceeds(getDoc(doc(unverified, 'appUpdates/barber')));
 
   const anonymous = testEnv.unauthenticatedContext().firestore();
   await assertFails(getDoc(doc(anonymous, 'appUpdates/barber')));
