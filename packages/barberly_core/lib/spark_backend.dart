@@ -77,6 +77,7 @@ bool isShopSubscriptionActive(
         startedAt.toDate().add(const Duration(days: 14)).isAfter(current);
   }
   if (status == 'active') {
+    if (!['monthly', 'yearly'].contains(shopData['plan'])) return false;
     final end = shopData['subscriptionEndsAt'];
     return end is Timestamp && end.toDate().isAfter(current);
   }
