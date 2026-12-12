@@ -22,6 +22,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: false # BARBERLY policy: production Hosting and Firestore index deployment are paused.
     name: Verify credentials, apply dashboard index, and deploy Hosting
     # Deploy only after a successful main-branch CI run carrying this explicit one-time approval marker,
     # or after a manually confirmed dispatch from main.
