@@ -21,6 +21,7 @@ concurrency:
 
 jobs:
   build:
+    if: false # BARBERLY policy: builds/artifact uploads/releases are paused until explicitly authorized.
     name: Build and sign ${{ matrix.app }} APK
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -296,6 +297,7 @@ jobs:
           retention-days: 14
 
   publish:
+    if: false # BARBERLY policy: no tags, releases, APK uploads, or update publication without explicit authorization.
     name: Verify both APKs and publish update
     runs-on: ubuntu-latest
     needs: build
