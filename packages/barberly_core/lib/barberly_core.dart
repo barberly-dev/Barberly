@@ -13,11 +13,66 @@ import 'auth_identity.dart';
 import 'notifications.dart';
 import 'spark_backend.dart';
 
-const _ink = Color(0xFF14211F);
+bool _darkModeEnabled = false;
+Color get _ink => _darkModeEnabled
+    ? const Color(0xFFEAF1EC)
+    : const Color(0xFF14211F);
 const _gold = Color(0xFFC6F36B);
-const _cream = Color(0xFFF3F6F3);
-const _muted = Color(0xFF73817C);
-const _line = Color(0xFFE1E9E3);
+Color get _cream => _darkModeEnabled
+    ? const Color(0xFF101815)
+    : const Color(0xFFF3F6F3);
+Color get _muted => _darkModeEnabled
+    ? const Color(0xFFAAB9B0)
+    : const Color(0xFF73817C);
+Color get _line => _darkModeEnabled
+    ? const Color(0xFF34433B)
+    : const Color(0xFFE1E9E3);
+
+const _themePreferenceKey = 'barberly_theme_mode_v1';
+final ValueNotifier<ThemeMode> _barberlyThemeMode =
+    ValueNotifier<ThemeMode>(ThemeMode.light);
+
+Future<void> _loadThemePreference() async {
+  try {
+    final preferences = await SharedPreferences.getInstance();
+    _darkModeEnabled = preferences.getString(_themePreferenceKey) == 'dark';
+    _barberlyThemeMode.value =
+        _darkModeEnabled ? ThemeMode.dark : ThemeMode.light;
+  } catch (_) {
+    _darkModeEnabled = false;
+    _barberlyThemeMode.value = ThemeMode.light;
+  }
+}
+
+Future<void> _persistThemePreference(ThemeMode mode) async {
+  try {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(
+      _themePreferenceKey,
+      mode == ThemeMode.dark ? 'dark' : 'light',
+    );
+  } catch (_) {
+    // Theme switching remains available for the current session.
+  }
+}
+
+void _toggleThemeMode() {
+  HapticFeedback.selectionClick();
+  final next = _barberlyThemeMode.value == ThemeMode.dark
+      ? ThemeMode.light
+      : ThemeMode.dark;
+  _darkModeEnabled = next == ThemeMode.dark;
+  _barberlyThemeMode.value = next;
+  unawaited(_persistThemePreference(next));
+}
+
+Widget _themeModeAction() => IconButton(
+      tooltip: _darkModeEnabled ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي',
+      onPressed: _toggleThemeMode,
+      icon: Icon(
+        _darkModeEnabled ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+      ),
+    );
 
 /// Reservation states that still occupy a place in the shop queue.
 const activeReservationStatuses = <String>['waiting', 'called', 'serving'];
@@ -46,6 +101,7 @@ String normalizeAlgerianPhone(String input) {
 class BarberlyFirebase {
   static String? error;
   static Future<bool> initialize({required String appId}) async {
+    await _loadThemePreference();
     const apiKey = String.fromEnvironment('FIREBASE_API_KEY');
     const senderId = String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID');
     const projectId = String.fromEnvironment('FIREBASE_PROJECT_ID',
@@ -73,74 +129,94 @@ class BarberlyFirebase {
   }
 }
 
-ThemeData _theme() {
-  const forest = Color(0xFF173D35);
-  const surface = Color(0xFFFFFFFF);
+ThemeData _theme({bool dark = false}) {
+  const lightForest = Color(0xFF173D35);
+  const darkForest = Color(0xFF2D604A);
+  const lightSurface = Color(0xFFFFFFFF);
+  const darkSurface = Color(0xFF1B2821);
+  const lightBackground = Color(0xFFF3F6F3);
+  const darkBackground = Color(0xFF101815);
+  const lightInk = Color(0xFF14211F);
+  const darkInk = Color(0xFFEAF1EC);
+  const lightMuted = Color(0xFF73817C);
+  const darkMuted = Color(0xFFAAB9B0);
+  const lightLine = Color(0xFFE1E9E3);
+  const darkLine = Color(0xFF34433B);
+
+  final forest = dark ? darkForest : lightForest;
+  final primary = dark ? const Color(0xFFA9D58C) : lightForest;
+  final surface = dark ? darkSurface : lightSurface;
+  final background = dark ? darkBackground : lightBackground;
+  final ink = dark ? darkInk : lightInk;
+  final muted = dark ? darkMuted : lightMuted;
+  final line = dark ? darkLine : lightLine;
   final scheme = ColorScheme.fromSeed(
     seedColor: forest,
-    brightness: Brightness.light,
-    primary: forest,
+    brightness: dark ? Brightness.dark : Brightness.light,
+    primary: primary,
     secondary: _gold,
     surface: surface,
-    error: const Color(0xFFB54747),
+    error: const Color(0xFFFF8A80),
   );
+
   return ThemeData(
     useMaterial3: true,
+    brightness: dark ? Brightness.dark : Brightness.light,
     colorScheme: scheme,
-    scaffoldBackgroundColor: _cream,
+    scaffoldBackgroundColor: background,
     visualDensity: VisualDensity.standard,
-    appBarTheme: const AppBarTheme(
-      backgroundColor: _cream,
-      foregroundColor: _ink,
+    appBarTheme: AppBarTheme(
+      backgroundColor: background,
+      foregroundColor: ink,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
       titleTextStyle: TextStyle(
-        color: _ink,
+        color: ink,
         fontSize: 20,
         fontWeight: FontWeight.w900,
         letterSpacing: -0.4,
       ),
-      iconTheme: IconThemeData(color: _ink),
+      iconTheme: IconThemeData(color: ink),
     ),
-    textTheme: const TextTheme(
-      displaySmall: TextStyle(color: _ink, fontWeight: FontWeight.w900, height: 1.12, letterSpacing: -1),
-      headlineSmall: TextStyle(color: _ink, fontWeight: FontWeight.w900, height: 1.2, letterSpacing: -0.4),
-      titleLarge: TextStyle(color: _ink, fontWeight: FontWeight.w900, letterSpacing: -0.3),
-      titleMedium: TextStyle(color: _ink, fontWeight: FontWeight.w800),
-      titleSmall: TextStyle(color: _ink, fontWeight: FontWeight.w800),
-      bodyLarge: TextStyle(color: _ink, height: 1.5),
-      bodyMedium: TextStyle(color: _muted, height: 1.5),
-      bodySmall: TextStyle(color: _muted, height: 1.45),
+    textTheme: TextTheme(
+      displaySmall: TextStyle(color: ink, fontWeight: FontWeight.w900, height: 1.12, letterSpacing: -1),
+      headlineSmall: TextStyle(color: ink, fontWeight: FontWeight.w900, height: 1.2, letterSpacing: -0.4),
+      titleLarge: TextStyle(color: ink, fontWeight: FontWeight.w900, letterSpacing: -0.3),
+      titleMedium: TextStyle(color: ink, fontWeight: FontWeight.w800),
+      titleSmall: TextStyle(color: ink, fontWeight: FontWeight.w800),
+      bodyLarge: TextStyle(color: ink, height: 1.5),
+      bodyMedium: TextStyle(color: muted, height: 1.5),
+      bodySmall: TextStyle(color: muted, height: 1.45),
       labelLarge: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.1),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: surface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 17, vertical: 17),
-      hintStyle: const TextStyle(color: Color(0xFFA0ACA5), fontSize: 13),
-      labelStyle: const TextStyle(color: _muted, fontWeight: FontWeight.w600),
-      prefixIconColor: const Color(0xFF82918A),
-      suffixIconColor: const Color(0xFF82918A),
+      hintStyle: TextStyle(color: dark ? const Color(0xFF91A198) : const Color(0xFFA0ACA5), fontSize: 13),
+      labelStyle: TextStyle(color: muted, fontWeight: FontWeight.w600),
+      prefixIconColor: muted,
+      suffixIconColor: muted,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: _line, width: 1.2),
+        borderSide: BorderSide(color: line, width: 1.2),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: _line, width: 1.2),
+        borderSide: BorderSide(color: line, width: 1.2),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: forest, width: 1.7),
+        borderSide: BorderSide(color: primary, width: 1.7),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: Color(0xFFB54747)),
+        borderSide: const BorderSide(color: Color(0xFFFF8A80)),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: Color(0xFFB54747), width: 1.6),
+        borderSide: const BorderSide(color: Color(0xFFFF8A80), width: 1.6),
       ),
     ),
     cardTheme: CardThemeData(
@@ -150,97 +226,116 @@ ThemeData _theme() {
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
-        side: const BorderSide(color: _line, width: 1),
+        side: BorderSide(color: line, width: 1),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: forest,
         foregroundColor: Colors.white,
-        disabledBackgroundColor: const Color(0xFFDCE4DE),
-        disabledForegroundColor: const Color(0xFF8A9690),
-        minimumSize: const Size.fromHeight(54),
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 15),
+        disabledBackgroundColor: dark ? const Color(0xFF34443B) : const Color(0xFFDCE4DE),
+        disabledForegroundColor: dark ? const Color(0xFFAAB9B0) : const Color(0xFF8A9690),
+        minimumSize: const Size.fromHeight(60),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         textStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: forest,
-        side: const BorderSide(color: _line, width: 1.3),
-        minimumSize: const Size.fromHeight(50),
+        foregroundColor: primary,
+        side: BorderSide(color: line, width: 1.3),
+        minimumSize: const Size.fromHeight(56),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
         textStyle: const TextStyle(fontWeight: FontWeight.w800),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: forest,
+        foregroundColor: primary,
+        minimumSize: const Size.fromHeight(48),
         textStyle: const TextStyle(fontWeight: FontWeight.w800),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      height: 72,
-      backgroundColor: Colors.white,
+      height: 76,
+      backgroundColor: surface,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: const Color(0xFFEAF5D9),
-      elevation: 10,
+      indicatorColor: dark ? const Color(0xFF344A3B) : const Color(0xFFEAF5D9),
+      elevation: 8,
       labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
         fontSize: 11,
         fontWeight: states.contains(WidgetState.selected) ? FontWeight.w900 : FontWeight.w600,
-        color: states.contains(WidgetState.selected) ? forest : _muted,
+        color: states.contains(WidgetState.selected) ? primary : muted,
       )),
       iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
         size: 23,
-        color: states.contains(WidgetState.selected) ? forest : _muted,
+        color: states.contains(WidgetState.selected) ? primary : muted,
       )),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: _ink,
+      backgroundColor: dark ? const Color(0xFF29382F) : const Color(0xFF14211F),
       contentTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(
-      color: forest,
-      linearTrackColor: _line,
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: primary,
+      linearTrackColor: line,
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? forest : const Color(0xFFCBD5CE)),
+        states.contains(WidgetState.selected) ? primary : const Color(0xFFCBD5CE)),
       trackColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? const Color(0xFFC6F36B) : const Color(0xFFE7ECE8)),
+        states.contains(WidgetState.selected) ? const Color(0xFFC6F36B) : (dark ? const Color(0xFF34433B) : const Color(0xFFE7ECE8))),
     ),
-    dividerTheme: const DividerThemeData(color: _line, thickness: 1),
+    dividerTheme: DividerThemeData(color: line, thickness: 1),
   );
 }
+
+Widget _barberlyMaterialApp({required String title, required Widget home}) =>
+    ValueListenableBuilder<ThemeMode>(
+      valueListenable: _barberlyThemeMode,
+      builder: (context, mode, _) {
+        _darkModeEnabled = mode == ThemeMode.dark;
+        return MaterialApp(
+          title: title,
+          debugShowCheckedModeBanner: false,
+          theme: _theme(),
+          darkTheme: _theme(dark: true),
+          themeMode: mode,
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: home,
+        );
+      },
+    );
 
 class BarberlyCustomerApp extends StatelessWidget {
   const BarberlyCustomerApp(
       {super.key, required this.firebaseReady, required this.scanInvitation});
   final bool firebaseReady;
   final Future<String?> Function(BuildContext) scanInvitation;
+
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) => _barberlyMaterialApp(
         title: 'BARBERLY',
-        debugShowCheckedModeBanner: false,
-        theme: _theme(),
-        locale: const Locale('ar'),
-        supportedLocales: const [Locale('ar')],
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
         home: Directionality(
           textDirection: TextDirection.rtl,
           child: firebaseReady
               ? _AuthGate(
                   role: 'customer',
                   childBuilder: (user) => _CustomerDashboard(
-                      user: user, scanInvitation: scanInvitation))
+                    user: user,
+                    scanInvitation: scanInvitation,
+                  ),
+                )
               : const _FirebaseSetupPage(appType: 'customer'),
         ),
       );
@@ -249,24 +344,17 @@ class BarberlyCustomerApp extends StatelessWidget {
 class BarberlyBarberApp extends StatelessWidget {
   const BarberlyBarberApp({super.key, required this.firebaseReady});
   final bool firebaseReady;
+
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) => _barberlyMaterialApp(
         title: 'BARBERLY للحلاق',
-        debugShowCheckedModeBanner: false,
-        theme: _theme(),
-        locale: const Locale('ar'),
-        supportedLocales: const [Locale('ar')],
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
         home: Directionality(
           textDirection: TextDirection.rtl,
           child: firebaseReady
               ? _AuthGate(
                   role: 'barber',
-                  childBuilder: (user) => _BarberDashboard(user: user))
+                  childBuilder: (user) => _BarberDashboard(user: user),
+                )
               : const _FirebaseSetupPage(appType: 'barber'),
         ),
       );
@@ -1588,6 +1676,7 @@ class _CustomerJoinPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('BARBERLY'), actions: [
+          _themeModeAction(),
           IconButton(
               tooltip: 'تسجيل الخروج',
               onPressed: () => FirebaseAuth.instance.signOut(),
@@ -1734,6 +1823,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
         .doc(widget.user.uid);
     return Scaffold(
       appBar: AppBar(title: const Text('دوري'), actions: [
+        _themeModeAction(),
         IconButton(
             onPressed: () => FirebaseAuth.instance.signOut(),
             icon: const Icon(Icons.logout_rounded))
@@ -2009,6 +2099,7 @@ class _CreateShopPageState extends State<_CreateShopPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('إعداد المحل'), actions: [
+          _themeModeAction(),
           IconButton(
               onPressed: () => FirebaseAuth.instance.signOut(),
               icon: const Icon(Icons.logout_rounded))
@@ -2102,6 +2193,7 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
                       fontWeight: FontWeight.w500)),
             ]),
             actions: [
+              _themeModeAction(),
               IconButton(
                   tooltip: 'تسجيل الخروج',
                   onPressed: () => FirebaseAuth.instance.signOut(),
@@ -3080,7 +3172,7 @@ class _InvitationsTabState extends State<_InvitationsTab> {
                       title: 'انتهت صلاحية الرمز',
                       body: 'أنشئ رمزاً جديداً قبل دعوة الزبون.'),
                 ] else ...[
-                  const Icon(Icons.qr_code_2_outlined, size: 78, color: _line),
+                  Icon(Icons.qr_code_2_outlined, size: 78, color: _line),
                   const SizedBox(height: 8),
                   const Text('لم يتم إنشاء رمز بعد.'),
                 ],
@@ -3343,7 +3435,7 @@ class _QueueCountdownState extends State<_QueueCountdown> {
         border: Border.all(color: _gold.withValues(alpha: 0.45)),
       ),
       child: Column(children: [
-        const Text('الوقت المتبقي تقريباً', style: TextStyle(color: _muted, fontSize: 12)),
+        Text('الوقت المتبقي تقريباً', style: TextStyle(color: _muted, fontSize: 12)),
         const SizedBox(height: 5),
         Text('$minutesText:$secondsText',
           style: const TextStyle(color: _ink, fontSize: 30, fontWeight: FontWeight.w900)),
