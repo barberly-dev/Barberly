@@ -498,14 +498,19 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     final rawEnd=s['subscriptionEndsAt']??s['trialEndsAt'];
     final end=rawEnd is Timestamp?rawEnd.toDate():null;
     final daysLeft=end?.difference(DateTime.now()).inDays;
-    final nearExpiry=(subscriptionStatus=='active'||subscriptionStatus=='trial')
-        &&daysLeft!=null&&daysLeft>=0&&daysLeft<=7;
+    final managedStatus=subscriptionStatus=='active'||subscriptionStatus=='trial';
+    final expiredByDate=managedStatus&&daysLeft!=null&&daysLeft<0;
+    final nearExpiry=managedStatus&&daysLeft!=null&&daysLeft>=0&&daysLeft<=7;
     final expiryText=daysLeft==null
         ? 'لا يوجد تاريخ انتهاء محدد'
         : daysLeft<0
             ? 'انتهى منذ ${daysLeft.abs()} يوم'
             : 'متبقي ${daysLeft} يوم';
-    final displayStatus=nearExpiry?'قريب الانتهاء':statusLabel(subscriptionStatus);
+    final displayStatus=expiredByDate
+        ? 'منتهٍ'
+        : nearExpiry
+            ? 'قريب الانتهاء'
+            : statusLabel(subscriptionStatus);
     return RecordCard(
       title:(s['name']??'محل').toString(),
       sub:"الخطة: ${statusLabel((s['plan']??'—').toString())} · ${dateValue(rawEnd)}\n$expiryText",
