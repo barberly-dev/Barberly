@@ -287,6 +287,9 @@ test('Spark client can create a shop only as an atomic owner setup', async () =>
       trialStartedAt: serverTimestamp(),
       queueCapacity: 25,
       averageServiceMinutes: 20,
+      ratingCount: 0,
+      ratingTotal: 0,
+      lastRatedReservationId: null,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -564,6 +567,9 @@ test('private invitation can be redeemed once and then reserve/cancel atomically
       trialStartedAt: serverTimestamp(),
       queueCapacity: 25,
       averageServiceMinutes: 20,
+      ratingCount: 0,
+      ratingTotal: 0,
+      lastRatedReservationId: null,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
