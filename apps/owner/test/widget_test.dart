@@ -13,8 +13,6 @@ void main() {
     expect(statusLabel('yearly'), 'سنوي');
     expect(statusLabel('free'), 'مجاني');
   });
-}
-
   test('owner light and dark themes expose distinct brightness and surfaces', () {
     final light = ownerTheme();
     final dark = ownerTheme(dark: true);
@@ -24,3 +22,4 @@ void main() {
     expect(light.scaffoldBackgroundColor, isNot(dark.scaffoldBackgroundColor));
     expect(light.colorScheme.surface, isNot(dark.colorScheme.surface));
   });
+}
