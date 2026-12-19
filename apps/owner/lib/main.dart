@@ -334,7 +334,75 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حفظ'))],
     ));
     if(ok!=true)return;
-    if(name.text.trim().length<2||!RegExp(r'^\+213[0-9]{9}
+    final normalizedPhone=phone.text.trim();
+    if(name.text.trim().length<2||!normalizedPhone.startsWith('+213')||normalizedPhone.length!=13||!RegExp(r'^\+213[0-9]{9}$').hasMatch(normalizedPhone)) {
+      throw Exception('الاسم أو رقم الهاتف غير صالح.');
+    }
+    final db=FirebaseFirestore.instance,id=p['id'] as String,actor=FirebaseAuth.instance.currentUser!.uid;
+    if(id==actor)throw Exception('لا يمكن تعديل حساب المالك.');
+    await db.runTransaction((tx)async{
+      final ref=db.collection('profiles').doc(id),snap=await tx.get(ref);
+      if(!snap.exists)throw Exception('الحساب غير موجود.');
+      final before=snap.data()!;
+      final after={'displayName':name.text.trim(),'phoneNumber':normalizedPhone};
+      tx.update(ref,{...after,'updatedAt':FieldValue.serverTimestamp()});
+      final log=db.collection('adminAuditLogs').doc();
+      tx.set(log,{'action':'account.profile.update','targetType':'account','targetId':id,'actorUid':actor,'createdAt':FieldValue.serverTimestamp(),
+        'before':{'displayName':before['displayName'],'phoneNumber':before['phoneNumber']},'after':after});
+    });
+    message('تم تحديث الحساب.');await refresh();
+  }
+
+  Future<void> editSubscription(Map<String,dynamic> s) async {
+    var plan=(s['plan']??'free').toString();
+    var status=(s['subscriptionStatus']??'expired').toString();
+    var trialEnd=s['trialEndsAt'] is Timestamp?(s['trialEndsAt'] as Timestamp).toDate():DateTime.now().add(const Duration(days:14));
+    var subEnd=s['subscriptionEndsAt'] is Timestamp?(s['subscriptionEndsAt'] as Timestamp).toDate():DateTime.now().add(const Duration(days:30));
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
+      title:const Text('إدارة الاشتراك'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButtonFormField<String>(value:plan,decoration:const InputDecoration(labelText:'الخطة'),
+          items:const [DropdownMenuItem(value:'free',child:Text('مجاني')),DropdownMenuItem(value:'monthly',child:Text('شهري')),DropdownMenuItem(value:'yearly',child:Text('سنوي'))],
+          onChanged:(v){if(v!=null)setLocal(()=>plan=v);}),
+        const SizedBox(height:10),
+        DropdownButtonFormField<String>(value:status,decoration:const InputDecoration(labelText:'الحالة'),
+          items:const [DropdownMenuItem(value:'trial',child:Text('تجريبي')),DropdownMenuItem(value:'active',child:Text('نشط')),DropdownMenuItem(value:'expired',child:Text('منتهٍ')),DropdownMenuItem(value:'cancelled',child:Text('ملغى'))],
+          onChanged:(v){if(v!=null)setLocal(()=>status=v);}),
+        if(status=='trial')TextButton.icon(onPressed:()async{
+          final d=await showDatePicker(context:ctx,initialDate:trialEnd.isBefore(DateTime.now())?DateTime.now():trialEnd,
+            firstDate:DateTime.now(),lastDate:DateTime.now().add(const Duration(days:365)));
+          if(d!=null)setLocal(()=>trialEnd=d);
+        },icon:const Icon(Icons.event),label:Text('نهاية التجربة: '+dateOnly(trialEnd))),
+        if(status=='active')TextButton.icon(onPressed:()async{
+          final d=await showDatePicker(context:ctx,initialDate:subEnd.isBefore(DateTime.now())?DateTime.now():subEnd,
+            firstDate:DateTime.now(),lastDate:DateTime.now().add(const Duration(days:1460)));
+          if(d!=null)setLocal(()=>subEnd=d);
+        },icon:const Icon(Icons.event),label:Text('نهاية الاشتراك: '+dateOnly(subEnd))),
+      ]),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حفظ'))],
+    )));
+    if(ok!=true)return;
+    if(status=='active'&&plan=='free')throw Exception('اختر الخطة الشهرية أو السنوية لتفعيل الاشتراك.');
+    if(status=='trial'&&!trialEnd.isAfter(DateTime.now()))throw Exception('نهاية التجربة يجب أن تكون في المستقبل.');
+    if(status=='active'&&!subEnd.isAfter(DateTime.now()))throw Exception('نهاية الاشتراك يجب أن تكون في المستقبل.');
+    final db=FirebaseFirestore.instance,id=s['id'] as String,actor=FirebaseAuth.instance.currentUser!.uid;
+    await db.runTransaction((tx)async{
+      final ref=db.collection('shops').doc(id),snap=await tx.get(ref);
+      if(!snap.exists)throw Exception('المحل غير موجود.');
+      final before=snap.data()!;
+      final after=<String,dynamic>{
+        'plan':plan,'subscriptionStatus':status,
+        'trialEndsAt':status=='trial'?Timestamp.fromDate(trialEnd):null,
+        'subscriptionEndsAt':status=='active'?Timestamp.fromDate(subEnd):null,
+      };
+      tx.update(ref,{...after,'updatedAt':FieldValue.serverTimestamp(),'updatedBy':actor});
+      final log=db.collection('adminAuditLogs').doc();
+      tx.set(log,{'action':'subscription.update','targetType':'shop','targetId':id,'actorUid':actor,'createdAt':FieldValue.serverTimestamp(),
+        'before':{'plan':before['plan'],'subscriptionStatus':before['subscriptionStatus'],'trialEndsAt':before['trialEndsAt'],'subscriptionEndsAt':before['subscriptionEndsAt']},'after':after});
+    });
+    message('تم تحديث الاشتراك.');await refresh();
+  }
+
     return PopScope(
       canPop: tab == 0,
       onPopInvokedWithResult: (didPop, result) {
@@ -478,200 +546,6 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     },
   );
 
-  Widget systemPage()=>ListView(padding:const EdgeInsets.all(12),children:[
-    RecordCard(title:'Firebase Authentication',sub:'المشروع: '+projectId+'\n'+(FirebaseAuth.instance.currentUser?.email??'—'),status:'متصل',icon:Icons.verified_user),
-    const SizedBox(height:8),RecordCard(title:'Cloud Firestore',sub:'المحلات: '+shops.length.toString()+' · الحسابات: '+profiles.length.toString()+' · الحجوزات: '+reservations.length.toString(),status:'متصل',icon:Icons.storage),
-    const SizedBox(height:8),RecordCard(title:'التطبيق',sub:'BARBERLY Owner · 2.3.0\nFlutter Native — لا يستخدم WebView.',status:'أصلي',icon:Icons.phone_android),
-    const SizedBox(height:14),FilledButton.icon(onPressed:refresh,icon:const Icon(Icons.sync),label:const Text('مزامنة البيانات')),
-  ]);
-  Widget cardList(List<Widget> items)=>ListView.separated(padding:const EdgeInsets.all(12),itemCount:items.length,separatorBuilder:(_,__)=>const SizedBox(height:9),itemBuilder:(c,i)=>items[i]);
-}
-
-class StatCard extends StatelessWidget{
-  const StatCard(this.title,this.value,this.icon,{super.key});
-  final String title,value;final IconData icon;
-  @override Widget build(BuildContext context)=>Container(padding:const EdgeInsets.all(13),
-    decoration:BoxDecoration(color:Colors.white,border:Border.all(color:const Color(0xFFE1E9E3)),borderRadius:BorderRadius.circular(17)),
-    child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
-      Icon(icon,color:forest),Text(value,style:const TextStyle(fontSize:25,fontWeight:FontWeight.w900)),
-      Text(title,style:const TextStyle(fontSize:12,color:Colors.blueGrey,fontWeight:FontWeight.w700))]));
-}
-class RecordCard extends StatelessWidget{
-  const RecordCard({super.key,required this.title,required this.sub,required this.status,required this.icon,this.actions=const[]});
-  final String title,sub,status;final IconData icon;final List<Widget> actions;
-  @override Widget build(BuildContext context)=>Card(child:Padding(padding:const EdgeInsets.all(13),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Row(children:[CircleAvatar(backgroundColor:const Color(0xFFEAF5D9),child:Icon(icon,color:forest)),const SizedBox(width:10),
-      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:const TextStyle(fontWeight:FontWeight.w900)),
-        Text(status,style:const TextStyle(color:Colors.blueGrey,fontSize:12))]))]),
-    const SizedBox(height:9),Text(sub,style:const TextStyle(color:Colors.blueGrey,fontSize:12,height:1.5)),
-    if(actions.isNotEmpty)...[const SizedBox(height:10),Wrap(spacing:6,runSpacing:6,children:actions)],
-  ])));
-}
-class ActionButton extends StatelessWidget{
-  const ActionButton(this.title,this.icon,this.tap,{super.key,this.danger=false});
-  final String title;final IconData icon;final VoidCallback tap;final bool danger;
-  @override Widget build(BuildContext context)=>OutlinedButton.icon(onPressed:tap,icon:Icon(icon,size:16),label:Text(title),
-    style:OutlinedButton.styleFrom(foregroundColor:danger?Colors.red.shade700:forest,side:BorderSide(color:danger?Colors.red.shade200:const Color(0xFFE1E9E3)),
-      padding:const EdgeInsets.symmetric(horizontal:10,vertical:8),minimumSize:const Size(0,38),textStyle:const TextStyle(fontSize:12,fontWeight:FontWeight.w800)));
-}
-String statusLabel(String s)=>({'open':'مفتوح','closed':'مغلق','waiting':'في الانتظار','called':'تم النداء','serving':'قيد الخدمة','completed':'مكتمل','cancelled':'ملغى','skipped':'لم يحضر','trial':'تجريبي','active':'نشط','expired':'منتهٍ','monthly':'شهري','yearly':'سنوي','free':'مجاني','deleted':'محذوف','suspended':'معلّق'}[s]??s);
-String dateValue(dynamic v)=>v is Timestamp?v.toDate().toIso8601String().substring(0,10):'—';
-).hasMatch(phone.text.trim()))throw Exception('الاسم أو رقم الهاتف غير صالح.');
-    final db=FirebaseFirestore.instance,id=p['id'] as String,actor=FirebaseAuth.instance.currentUser!.uid;
-    if(id==actor)throw Exception('لا يمكن تعديل حساب المالك.');
-    await db.runTransaction((tx)async{
-      final ref=db.collection('profiles').doc(id),snap=await tx.get(ref);
-      if(!snap.exists)throw Exception('الحساب غير موجود.');
-      final before=snap.data()!;
-      final after={'displayName':name.text.trim(),'phoneNumber':phone.text.trim()};
-      tx.update(ref,{...after,'updatedAt':FieldValue.serverTimestamp()});
-      final log=db.collection('adminAuditLogs').doc();
-      tx.set(log,{'action':'account.profile.update','targetType':'account','targetId':id,'actorUid':actor,'createdAt':FieldValue.serverTimestamp(),
-        'before':{'displayName':before['displayName'],'phoneNumber':before['phoneNumber']},'after':after});
-    });
-    message('تم تحديث الحساب.');await refresh();
-  }
-
-  Future<void> editSubscription(Map<String,dynamic> s) async {
-    var plan=(s['plan']??'free').toString();
-    var status=(s['subscriptionStatus']??'expired').toString();
-    var trialEnd=s['trialEndsAt'] is Timestamp?(s['trialEndsAt'] as Timestamp).toDate():DateTime.now().add(const Duration(days:14));
-    var subEnd=s['subscriptionEndsAt'] is Timestamp?(s['subscriptionEndsAt'] as Timestamp).toDate():DateTime.now().add(const Duration(days:30));
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
-      title:const Text('إدارة الاشتراك'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[
-        DropdownButtonFormField<String>(value:plan,decoration:const InputDecoration(labelText:'الخطة'),
-          items:const [DropdownMenuItem(value:'free',child:Text('مجاني')),DropdownMenuItem(value:'monthly',child:Text('شهري')),DropdownMenuItem(value:'yearly',child:Text('سنوي'))],
-          onChanged:(v){if(v!=null)setLocal(()=>plan=v);}),
-        const SizedBox(height:10),
-        DropdownButtonFormField<String>(value:status,decoration:const InputDecoration(labelText:'الحالة'),
-          items:const [DropdownMenuItem(value:'trial',child:Text('تجريبي')),DropdownMenuItem(value:'active',child:Text('نشط')),DropdownMenuItem(value:'expired',child:Text('منتهٍ')),DropdownMenuItem(value:'cancelled',child:Text('ملغى'))],
-          onChanged:(v){if(v!=null)setLocal(()=>status=v);}),
-        if(status=='trial')TextButton.icon(onPressed:()async{
-          final d=await showDatePicker(context:ctx,initialDate:trialEnd.isBefore(DateTime.now())?DateTime.now():trialEnd,
-            firstDate:DateTime.now(),lastDate:DateTime.now().add(const Duration(days:365)));
-          if(d!=null)setLocal(()=>trialEnd=d);
-        },icon:const Icon(Icons.event),label:Text('نهاية التجربة: '+dateOnly(trialEnd))),
-        if(status=='active')TextButton.icon(onPressed:()async{
-          final d=await showDatePicker(context:ctx,initialDate:subEnd.isBefore(DateTime.now())?DateTime.now():subEnd,
-            firstDate:DateTime.now(),lastDate:DateTime.now().add(const Duration(days:1460)));
-          if(d!=null)setLocal(()=>subEnd=d);
-        },icon:const Icon(Icons.event),label:Text('نهاية الاشتراك: '+dateOnly(subEnd))),
-      ]),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حفظ'))],
-    )));
-    if(ok!=true)return;
-    if(status=='active'&&plan=='free')throw Exception('اختر الخطة الشهرية أو السنوية لتفعيل الاشتراك.');
-    if(status=='trial'&&!trialEnd.isAfter(DateTime.now()))throw Exception('نهاية التجربة يجب أن تكون في المستقبل.');
-    if(status=='active'&&!subEnd.isAfter(DateTime.now()))throw Exception('نهاية الاشتراك يجب أن تكون في المستقبل.');
-    final db=FirebaseFirestore.instance,id=s['id'] as String,actor=FirebaseAuth.instance.currentUser!.uid;
-    await db.runTransaction((tx)async{
-      final ref=db.collection('shops').doc(id),snap=await tx.get(ref);
-      if(!snap.exists)throw Exception('المحل غير موجود.');
-      final before=snap.data()!;
-      final after=<String,dynamic>{
-        'plan':plan,'subscriptionStatus':status,
-        'trialEndsAt':status=='trial'?Timestamp.fromDate(trialEnd):null,
-        'subscriptionEndsAt':status=='active'?Timestamp.fromDate(subEnd):null,
-      };
-      tx.update(ref,{...after,'updatedAt':FieldValue.serverTimestamp(),'updatedBy':actor});
-      final log=db.collection('adminAuditLogs').doc();
-      tx.set(log,{'action':'subscription.update','targetType':'shop','targetId':id,'actorUid':actor,'createdAt':FieldValue.serverTimestamp(),
-        'before':{'plan':before['plan'],'subscriptionStatus':before['subscriptionStatus'],'trialEndsAt':before['trialEndsAt'],'subscriptionEndsAt':before['subscriptionEndsAt']},'after':after});
-    });
-    message('تم تحديث الاشتراك.');await refresh();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final wide=MediaQuery.sizeOf(context).width>=820;
-    return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
-      appBar:AppBar(title:Text('BARBERLY · '+titles[tab]),actions:[
-        IconButton(tooltip:'تحديث',onPressed:loading?null:refresh,icon:const Icon(Icons.refresh)),
-        IconButton(tooltip:'خروج',onPressed:()=>FirebaseAuth.instance.signOut(),icon:const Icon(Icons.logout)),
-      ]),
-      body:Row(children:[
-        if(wide)NavigationRail(backgroundColor:Colors.white,selectedIndex:tab,labelType:NavigationRailLabelType.all,
-          onDestinationSelected:(i)=>setState(()=>tab=i),
-          destinations:[for(var i=0;i<titles.length;i++)NavigationRailDestination(icon:Icon(icons[i]),label:Text(titles[i]))]),
-        Expanded(child:Column(children:[
-          if(!wide)SizedBox(height:68,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.all(8),
-            children:[for(var i=0;i<titles.length;i++)Padding(padding:const EdgeInsets.symmetric(horizontal:4),child:ChoiceChip(
-              selected:tab==i,label:Text(titles[i]),avatar:Icon(icons[i],size:17),onSelected:(_)=>setState(()=>tab=i)))])),
-          if(tab>=1&&tab<=4)Padding(padding:const EdgeInsets.all(10),child:TextField(
-            onChanged:(v)=>setState(()=>search=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'بحث بالاسم أو الهاتف أو المعرّف'))),
-          Expanded(child:loading?const Center(child:CircularProgressIndicator()):error!=null
-            ?Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
-              Text(error!,textAlign:TextAlign.center),const SizedBox(height:14),FilledButton(onPressed:refresh,child:const Text('إعادة المحاولة'))])))
-            :page()),
-        ])),
-      ]),
-    ));
-  }
-  Widget page(){
-    switch(tab){case 0:return overview();case 1:return shopPage();case 2:return accountPage();case 3:return reservationPage();case 4:return subscriptionPage();case 5:return auditPage();default:return systemPage();}
-  }
-  Widget overview(){
-    final liveShops=shops.where((s)=>(s['platformStatus']??'active')!='deleted').length;
-    final liveProfiles=profiles.where((p)=>(p['platformStatus']??'active')=='active').length;
-    final queue=reservations.where((r)=>['waiting','called','serving'].contains(r['status'])).length;
-    return ListView(padding:const EdgeInsets.all(14),children:[
-      Container(padding:const EdgeInsets.all(22),decoration:BoxDecoration(color:forest,borderRadius:BorderRadius.circular(22)),
-        child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text('مرحباً بك في مركز الإدارة',style:TextStyle(color:Colors.white,fontSize:20,fontWeight:FontWeight.w900)),
-          SizedBox(height:8),Text('إدارة منصة BARBERLY من تطبيق Flutter أصلي.',style:TextStyle(color:Colors.white70))])),
-      const SizedBox(height:14),
-      GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:MediaQuery.sizeOf(context).width>600?4:2,
-        crossAxisSpacing:9,mainAxisSpacing:9,childAspectRatio:1.5,children:[
-          StatCard('المحلات النشطة',liveShops.toString(),Icons.store),
-          StatCard('الحسابات النشطة',liveProfiles.toString(),Icons.people),
-          StatCard('الطابور الحالي',queue.toString(),Icons.groups),
-          StatCard('الحجوزات الكلية',reservations.length.toString(),Icons.calendar_month),
-        ]),
-      const SizedBox(height:16),const Text('اختصارات الإدارة',style:TextStyle(fontWeight:FontWeight.w900,fontSize:17)),
-      for(final item in [(1,'إدارة المحلات',Icons.store),(2,'إدارة الحسابات',Icons.people),(3,'متابعة الحجوزات',Icons.calendar_month),(5,'سجل العمليات',Icons.receipt_long)])
-        Card(child:ListTile(onTap:()=>setState(()=>tab=item.$1),leading:Icon(item.$3,color:forest),title:Text(item.$2,style:const TextStyle(fontWeight:FontWeight.w800)),trailing:const Icon(Icons.chevron_left))),
-    ]);
-  }
-  Widget shopPage()=>cardList(filtered(shops).map((s){
-    final deleted=s['platformStatus']=='deleted';
-    final active=reservations.where((r)=>r['shopId']==s['id']&&['waiting','called','serving'].contains(r['status'])).length;
-    return RecordCard(title:(s['name']??'محل بلا اسم').toString(),sub:(s['city']??'—').toString()+' · '+(s['phone']??'—').toString()+'\nID: '+s['id'].toString(),
-      status:deleted?'محذوف':(s['status']??'مغلق').toString(),icon:Icons.store,actions:[
-        ActionButton('تعديل',Icons.edit,()=>editShop(s)),
-        ActionButton('حذف',Icons.delete,()=>confirm('حذف المحل','سيُخفى المحل مع الاحتفاظ بسجلاته. الحجوزات النشطة: '+active.toString(),()=>shopArchive(s,true)),danger:true),
-        if(deleted)ActionButton('استعادة',Icons.restore,()=>confirm('استعادة المحل','سيبقى مغلقاً حتى تفتحه.',()=>shopArchive(s,false))),
-      ]);
-  }).toList());
-  Widget accountPage()=>cardList(filtered(profiles).map((p){
-    final id=p['id'].toString(), self=id==FirebaseAuth.instance.currentUser?.uid;
-    final status=(p['platformStatus']??'active').toString(), deleted=status=='deleted', suspended=status=='suspended';
-    return RecordCard(title:(p['displayName']??'حساب').toString(),sub:(p['role']??'—').toString()+' · '+(p['phoneNumber']??'—').toString()+'\nUID: '+id,
-      status:deleted?'محذوف':suspended?'معلّق':'نشط',icon:Icons.person,actions:self?[]:[
-        ActionButton('تعديل',Icons.edit,()=>editAccount(p)),
-        ActionButton('تعليق',Icons.pause,()=>confirm('تعليق الحساب','سيُمنع من خدمات BARBERLY دون تعطيل Firebase.',()=>accountStatus(p,'suspended')),danger:true),
-        ActionButton('تفعيل',Icons.check_circle,()=>confirm('تفعيل الحساب','إعادة السماح باستخدام المنصة؟',()=>accountStatus(p,'active'))),
-        ActionButton('حذف',Icons.delete,()=>confirm('حذف الحساب','حذف داخل BARBERLY فقط دون حذف مستخدم Firebase.',()=>accountStatus(p,'deleted')),danger:true),
-        if(deleted)ActionButton('استعادة',Icons.restore,()=>confirm('استعادة الحساب','إعادة الحساب إلى المنصة؟',()=>accountStatus(p,'active'))),
-      ]);
-  }).toList());
-  Widget reservationPage()=>cardList(filtered(reservations).map((r){
-    final status=(r['status']??'').toString();
-    final options=switch(status){'waiting'=>['called','cancelled','skipped'],'called'=>['serving','cancelled','skipped'],'serving'=>['completed'],_=> <String>[]};
-    return RecordCard(title:(r['customerName']??r['displayName']??'زبون').toString()+' · #'+(r['queueNumber']??'—').toString(),
-      sub:(r['shopName']??'').toString()+' · '+(r['customerPhone']??r['phoneNumber']??'—').toString()+'\n'+r['id'].toString(),
-      status:statusLabel(status),icon:Icons.confirmation_number,
-      actions:[for(final next in options)ActionButton(statusLabel(next),Icons.sync,()=>confirm('تغيير حالة الحجز','تغيير الحالة إلى '+statusLabel(next)+'؟',()=>reservationTransition(r,next)))]);
-  }).toList());
-  Widget subscriptionPage()=>cardList(filtered(shops).map((s)=>RecordCard(
-    title:(s['name']??'محل').toString(),sub:'الخطة: '+statusLabel((s['plan']??'—').toString())+' · نهاية الاشتراك: '+dateValue(s['subscriptionEndsAt']??s['trialEndsAt']),
-    status:statusLabel((s['subscriptionStatus']??'غير محدد').toString()),icon:Icons.card_membership,
-    actions:[ActionButton('إدارة الاشتراك',Icons.edit_calendar,()=>editSubscription(s))],
-  )).toList());
-  Widget auditPage()=>ListView.separated(padding:const EdgeInsets.all(12),itemCount:logs.length,separatorBuilder:(_,__)=>const SizedBox(height:7),
-    itemBuilder:(c,i){final l=logs[i];return Card(child:ListTile(leading:const Icon(Icons.history,color:forest),
-      title:Text((l['action']??'عملية').toString(),style:const TextStyle(fontWeight:FontWeight.w800)),
-      subtitle:Text((l['targetType']??'').toString()+' · '+(l['targetId']??'').toString()+'\n'+dateValue(l['createdAt'])),isThreeLine:true));});
   Widget systemPage()=>ListView(padding:const EdgeInsets.all(12),children:[
     RecordCard(title:'Firebase Authentication',sub:'المشروع: '+projectId+'\n'+(FirebaseAuth.instance.currentUser?.email??'—'),status:'متصل',icon:Icons.verified_user),
     const SizedBox(height:8),RecordCard(title:'Cloud Firestore',sub:'المحلات: '+shops.length.toString()+' · الحسابات: '+profiles.length.toString()+' · الحجوزات: '+reservations.length.toString(),status:'متصل',icon:Icons.storage),
