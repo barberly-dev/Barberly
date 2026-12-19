@@ -1687,10 +1687,12 @@ class _CustomerJoinPage extends StatelessWidget {
               icon: const Icon(Icons.logout_rounded))
         ]),
         body: SafeArea(
+          child: SingleChildScrollView(
             child: Padding(
-          padding: const EdgeInsets.all(22),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
             const SizedBox(height: 28),
             const _BrandMark(),
             const SizedBox(height: 30),
@@ -1701,7 +1703,7 @@ class _CustomerJoinPage extends StatelessWidget {
             const Text(
               'تربط بحلاقك في ثلاث خطوات بسيطة:',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontWeight: FontWeight.w700),
+              style: TextStyle(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 14),
             const _CustomerOnboardingStep(
@@ -1750,8 +1752,11 @@ class _CustomerJoinPage extends StatelessWidget {
                     (user.displayName ?? 'زبون BARBERLY'),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11, color: _muted)),
-          ]),
-        )),
+                ],
+              ),
+            ),
+          ),
+        ),
       );
 }
 
