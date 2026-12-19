@@ -13,7 +13,7 @@ DateTime _endOfSelectedDay(DateTime date) =>
     DateTime(date.year, date.month, date.day, 23, 59, 59, 999);
 
 const _ownerThemePreferenceKey = 'barberly_owner_theme_mode_v1';
-final ValueNotifier<ThemeMode> _ownerThemeMode = ValueNotifier<ThemeMode>(ThemeMode.light);
+final ValueNotifier<ThemeMode> _ownerThemeMode = ValueNotifier<ThemeMode>(ThemeMode.dark);
 
 Future<void> _loadOwnerTheme() async {
   try {
@@ -56,20 +56,20 @@ Widget _ownerThemeAction() => ValueListenableBuilder<ThemeMode>(
 );
 
 ThemeData ownerTheme({bool dark = false}) {
-  final background = dark ? const Color(0xFF101815) : canvas;
-  final surface = dark ? const Color(0xFF1B2821) : Colors.white;
-  final foreground = dark ? const Color(0xFFEAF1EC) : const Color(0xFF14211F);
-  final muted = dark ? const Color(0xFFAAB9B0) : const Color(0xFF73817C);
-  final line = dark ? const Color(0xFF34433B) : const Color(0xFFE1E9E3);
-  final primary = dark ? const Color(0xFFA9D58C) : forest;
+  final background = dark ? const Color(0xFF0B0B0D) : canvas;
+  final surface = dark ? const Color(0xFF191919) : Colors.white;
+  final foreground = dark ? const Color(0xFFF4F1EB) : const Color(0xFF14211F);
+  final muted = dark ? const Color(0xFFB9B0A4) : const Color(0xFF73817C);
+  final line = dark ? const Color(0xFF3A332C) : const Color(0xFFE1E9E3);
+  final primary = dark ? const Color(0xFFFFB547) : forest;
   return ThemeData(
     useMaterial3: true,
     brightness: dark ? Brightness.dark : Brightness.light,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: dark ? const Color(0xFF2D604A) : forest,
+      seedColor: dark ? const Color(0xFF342419) : forest,
       brightness: dark ? Brightness.dark : Brightness.light,
       primary: primary,
-      secondary: lime,
+      secondary: dark ? const Color(0xFFFFD166) : lime,
       surface: surface,
     ),
     scaffoldBackgroundColor: background,
