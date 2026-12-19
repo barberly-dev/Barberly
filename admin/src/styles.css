@@ -359,3 +359,5 @@ footer {
  .detail-head h2{font-size:19px}
  .detail-list>div{padding:14px 0}
 }
+
+.row-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.row-actions .row-action{min-height:36px;padding:7px 10px}@media(max-width:680px){.row-actions{flex-wrap:nowrap}.row-actions .row-action{min-height:42px;padding:8px 12px}}
