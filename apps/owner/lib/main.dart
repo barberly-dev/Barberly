@@ -354,6 +354,26 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
   String dateOnly(DateTime date) =>
       '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
 
+  String subscriptionStartDate(Map<String, dynamic> shop) {
+    if (shop['subscriptionStatus'] == 'trial') {
+      return dateValue(shop['trialStartedAt']);
+    }
+    if (shop['subscriptionStatus'] != 'active') return '—';
+    final activations = logs.where((entry) {
+      if (entry['action'] != 'subscription.update' ||
+          entry['targetId'] != shop['id']) {
+        return false;
+      }
+      final before = entry['before'];
+      final after = entry['after'];
+      if (before is! Map || after is! Map) return false;
+      return before['subscriptionStatus'] != 'active' &&
+          after['subscriptionStatus'] == 'active';
+    }).toList();
+    // Audit entries are loaded newest first; the first transition is the latest activation.
+    return activations.isEmpty ? 'غير مسجل في سجل التفعيل' : dateValue(activations.first['createdAt']);
+  }
+
   void message(String v,{bool bad=false}) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor:bad?Colors.red.shade800:const Color(0xFF14211F),content:Text(v)));
   }
@@ -483,6 +503,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                 _detailLine('حالة المنصة', statusLabel((shop['platformStatus'] ?? 'active').toString())),
                 _detailLine('الخطة', statusLabel((shop['plan'] ?? 'free').toString())),
                 _detailLine('الاشتراك', statusLabel((shop['subscriptionStatus'] ?? 'غير محدد').toString())),
+                _detailLine('بداية الاشتراك/التجربة', subscriptionStartDate(shop)),
                 _detailLine('نهاية الصلاحية', endDate),
                 _detailLine('متوسط الخدمة', '${shop['averageServiceMinutes'] ?? 20} دقيقة'),
                 _detailLine('سعة الطابور', shop['queueCapacity'] ?? 25),
@@ -667,7 +688,6 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       final before=snap.data()!;
       final activationTime = Timestamp.fromDate(DateTime.now());
       final existingTrialStart = before['trialStartedAt'];
-      final existingSubscriptionStart = before['subscriptionStartedAt'];
       final after=<String,dynamic>{
         'plan':plan,
         'subscriptionStatus':status,
@@ -676,11 +696,6 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                 ? existingTrialStart
                 : activationTime)
             : existingTrialStart,
-        'subscriptionStartedAt':status == 'active'
-            ? (before['subscriptionStatus'] == 'active' && existingSubscriptionStart is Timestamp
-                ? existingSubscriptionStart
-                : activationTime)
-            : existingSubscriptionStart,
         'trialEndsAt':status=='trial'?Timestamp.fromDate(trialEnd):null,
         'subscriptionEndsAt':status=='active'?Timestamp.fromDate(subEnd):null,
       };
@@ -692,7 +707,6 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           'subscriptionStatus':before['subscriptionStatus'],
           'trialStartedAt':before['trialStartedAt'],
           'trialEndsAt':before['trialEndsAt'],
-          'subscriptionStartedAt':before['subscriptionStartedAt'],
           'subscriptionEndsAt':before['subscriptionEndsAt'],
         },
         'after':after});
@@ -925,7 +939,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
             : statusLabel(subscriptionStatus);
     return RecordCard(
       title:(s['name']??'محل').toString(),
-      sub:"الخطة: ${statusLabel((s['plan']??'—').toString())}\nالبداية: ${dateValue(s['subscriptionStatus']=='trial'?s['trialStartedAt']:s['subscriptionStartedAt'])} · النهاية: ${dateValue(rawEnd)}\n$expiryText",
+      sub:"الخطة: ${statusLabel((s['plan']??'—').toString())}\nالبداية: ${subscriptionStartDate(s)} · النهاية: ${dateValue(rawEnd)}\n$expiryText",
       status:displayStatus,
       icon:Icons.card_membership,
       actions:[ActionButton('إدارة الاشتراك',Icons.edit_calendar,()=>editSubscription(s))],
