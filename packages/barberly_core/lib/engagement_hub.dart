@@ -530,6 +530,7 @@ class _HaircutArtwork extends CustomPainter {
           ..lineTo(119, 76)
           ..quadraticBezierTo(88, 66, 59, 80)
           ..close();
+        break;
       default:
         top
           ..moveTo(48, 91)
