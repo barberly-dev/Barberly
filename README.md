@@ -5,7 +5,7 @@ Arabic-first queue and appointment management for independent barbers.
 ## Applications
 
 - **Barber Android app:** one barber owns one shop account, manages its queue, adds walk-in customers, issues private customer invitations, and controls shop availability.
-- **Customer Android app:** joins one shop through the barber's private, expiring QR invitation, books a queue turn, follows live status, and cancels an eligible reservation.
+- **Customer Android app:** joins one shop through the barber's private, expiring QR invitation, books a queue turn, follows live status, and cancels an eligible reservation. It also includes an offline haircut inspiration gallery with eight original vector illustrations, locally saved favorites, an on-device style quiz, activity badges, and hair-care tips.
 - **Owner web dashboard:** manages platform accounts, shops, reservations, and barber subscription status.
 
 ## Approved product rules
@@ -33,9 +33,9 @@ The existing Firebase project is `barberly-1f089` in `europe-west1` on the Spark
 
 ## Current published Android version
 
-BARBERLY **3.0.0 (build 13)** is published for the Barber and Customer apps. The release also includes the native Owner Android app. Each application is distributed as one signed APK for ARMv7 and ARM64. The release workflow verified package identity, SHA-256, signing certificate, and update compatibility.
+BARBERLY **3.1.0 (build 14)** is published for the Barber and Customer apps. The release also includes the native Owner Android app (version 2.3.0). Each application is distributed as one signed APK for ARMv7 and ARM64. The release workflow verified package identity, SHA-256, signing certificates, and upgrade compatibility for the Barber and Customer apps. Customer gallery artwork is drawn locally in Flutter; no haircut photos are downloaded from the network.
 
-- [BARBERLY 3.0.0 release](https://github.com/barberly-dev/BARBERLY-Updates/releases/tag/V3.0.0)
+- [BARBERLY 3.1.0 release](https://github.com/barberly-dev/BARBERLY-Updates/releases/tag/V3.1.0)
 - [Owner dashboard](https://barberly-1f089.web.app/)
 
 ## Notifications
@@ -44,4 +44,4 @@ The current queue notifications use local notifications driven by Firestore list
 
 ## Development and release safety
 
-Pull requests and CI may validate source code and tests. Production Hosting deployment and Android build/release publication are currently paused by explicit repository workflow guards. Do not remove those guards or publish a new version without a separate production authorization.
+Pull requests and CI validate source code and tests. Android release builds and publication run only after explicit release authorization and verify APK identities, signing certificates, and checksums. Firebase production data, rules, and Hosting are managed separately and must not be changed by an ordinary Android release.
