@@ -2639,6 +2639,7 @@ class _CustomerVisitHistoryDialogState
           ),
         ],
       );
+}
 
 class _ShopSubscriptionNotice extends StatelessWidget {
   const _ShopSubscriptionNotice({required this.shop});
