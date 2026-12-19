@@ -2473,7 +2473,7 @@ class _RateReservationDialog extends StatefulWidget {
 }
 
 class _RateReservationDialogState extends State<_RateReservationDialog> {
-  int _rating = 5;
+  int _rating = 0;
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -2507,7 +2507,9 @@ class _RateReservationDialogState extends State<_RateReservationDialog> {
             child: const Text('إلغاء'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, _rating),
+            onPressed: _rating == 0
+                ? null
+                : () => Navigator.pop(context, _rating),
             child: const Text('إرسال التقييم'),
           ),
         ],
