@@ -1,0 +1,50 @@
+name: Deploy BARBERLY Owner Dashboard (One-Time Authorized)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-owner-dashboard-once.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-owner-dashboard:
+    if: ${{ contains(github.event.head_commit.message, '[deploy-owner-dashboard-once]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out tested main commit
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Install, test, and build dashboard
+        working-directory: admin
+        run: |
+          npm install
+          npm test
+          npm run build
+
+      - name: Authenticate to the existing BARBERLY Firebase project
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089 }}
+        run: |
+          set -euo pipefail
+          test -n "$FIREBASE_SERVICE_ACCOUNT" || { echo "::error::Missing existing BARBERLY deployment service account."; exit 1; }
+          KEY_FILE="$RUNNER_TEMP/barberly-hosting-deploy.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$KEY_FILE" >> "$GITHUB_ENV"
+
+      - name: Deploy Hosting only
+        run: |
+          npm install --global firebase-tools@15.36.0
+          firebase deploy --only hosting --project barberly-1f089 --non-interactive
+
+      - name: Confirm deployment scope
+        run: echo "Deployed admin/dist to Firebase Hosting only; Firestore, Auth, Storage, and Functions were not changed."
