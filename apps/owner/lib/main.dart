@@ -155,8 +155,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
   String? error;
   String search = '';
   List<Map<String,dynamic>> profiles = [], shops = [], reservations = [], logs = [];
-  final titles = const ['نظرة عامة','المحلات','الحسابات','الحجوزات','الاشتراكات','سجل العمليات','حالة النظام'];
-  final icons = const [Icons.dashboard,Icons.store,Icons.people,Icons.calendar_month,Icons.card_membership,Icons.receipt_long,Icons.monitor_heart];
+  final titles = const ['نظرة عامة','المحلات','الحسابات','الحجوزات','الاشتراكات','سجل العمليات','التقارير','التحديثات','حالة النظام'];
+  final icons = const [Icons.dashboard,Icons.store,Icons.people,Icons.calendar_month,Icons.card_membership,Icons.receipt_long,Icons.bar_chart,Icons.system_update,Icons.monitor_heart];
   @override
   void initState() { super.initState(); refresh(); }
 
@@ -275,6 +275,20 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     message('تم تحديث حالة الحجز.');await refresh();
   }
 
+  Future<void> setShopStatus(Map<String,dynamic> s,String status) async {
+    final db=FirebaseFirestore.instance,id=s['id'] as String,actor=FirebaseAuth.instance.currentUser!.uid;
+    await db.runTransaction((tx)async{
+      final ref=db.collection('shops').doc(id),snap=await tx.get(ref);
+      if(!snap.exists)throw Exception('المحل غير موجود.');
+      final before=snap.data()?['status']??'closed';
+      tx.update(ref,{'status':status,'updatedAt':FieldValue.serverTimestamp(),'updatedBy':actor});
+      final log=db.collection('adminAuditLogs').doc();
+      tx.set(log,{'action':'shop.update','targetType':'shop','targetId':id,'actorUid':actor,'createdAt':FieldValue.serverTimestamp(),
+        'before':{'status':before},'after':{'status':status}});
+    });
+    message(status=='open'?'تم فتح المحل.':'تم إغلاق المحل.');await refresh();
+  }
+
   Future<void> editShop(Map<String,dynamic> s) async {
     final name=TextEditingController(text:(s['name']??'').toString());
     final city=TextEditingController(text:(s['city']??'').toString());
@@ -345,7 +359,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     ));
   }
   Widget page(){
-    switch(tab){case 0:return overview();case 1:return shopPage();case 2:return accountPage();case 3:return reservationPage();case 4:return subscriptionPage();case 5:return auditPage();default:return systemPage();}
+    switch(tab){case 0:return overview();case 1:return shopPage();case 2:return accountPage();case 3:return reservationPage();case 4:return subscriptionPage();case 5:return auditPage();case 6:return reportsPage();case 7:return updatesPage();default:return systemPage();}
   }
   Widget overview(){
     final liveShops=shops.where((s)=>(s['platformStatus']??'active')!='deleted').length;
@@ -375,6 +389,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     return RecordCard(title:(s['name']??'محل بلا اسم').toString(),sub:(s['city']??'—').toString()+' · '+(s['phone']??'—').toString()+'\nID: '+s['id'].toString(),
       status:deleted?'محذوف':(s['status']??'مغلق').toString(),icon:Icons.store,actions:[
         ActionButton('تعديل',Icons.edit,()=>editShop(s)),
+        if(!deleted)ActionButton((s['status']=='open'?'إغلاق المحل':'فتح المحل'),Icons.store,()=>confirm('تغيير حالة المحل','هل تريد تغيير حالة المحل؟',()=>setShopStatus(s,s['status']=='open'?'closed':'open'))),
         ActionButton('حذف',Icons.delete,()=>confirm('حذف المحل','سيُخفى المحل مع الاحتفاظ بسجلاته. الحجوزات النشطة: '+active.toString(),()=>shopArchive(s,true)),danger:true),
         if(deleted)ActionButton('استعادة',Icons.restore,()=>confirm('استعادة المحل','سيبقى مغلقاً حتى تفتحه.',()=>shopArchive(s,false))),
       ]);
@@ -408,6 +423,56 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     itemBuilder:(c,i){final l=logs[i];return Card(child:ListTile(leading:const Icon(Icons.history,color:forest),
       title:Text((l['action']??'عملية').toString(),style:const TextStyle(fontWeight:FontWeight.w800)),
       subtitle:Text((l['targetType']??'').toString()+' · '+(l['targetId']??'').toString()+'\n'+dateValue(l['createdAt'])),isThreeLine:true));});
+  Widget reportsPage(){
+    final rated=shops.where((s)=>(s['ratingCount'] as num? ?? 0)>0).toList();
+    final totalRatings=rated.fold<int>(0,(sum,s)=>sum+((s['ratingCount'] as num?)??0).toInt());
+    final totalStars=rated.fold<int>(0,(sum,s)=>sum+((s['ratingTotal'] as num?)??0).toInt());
+    final average=totalRatings==0?'—':(totalStars/totalRatings).toStringAsFixed(2);
+    final completed=reservations.where((r)=>r['status']=='completed').length;
+    final cancelled=reservations.where((r)=>r['status']=='cancelled').length;
+    return ListView(padding:const EdgeInsets.all(12),children:[
+      const Text('تقارير المنصة',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
+      const SizedBox(height:12),
+      GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,crossAxisSpacing:8,mainAxisSpacing:8,childAspectRatio:1.5,children:[
+        StatCard('إجمالي التقييمات',totalRatings.toString(),Icons.star),
+        StatCard('متوسط التقييم',average,Icons.grade),
+        StatCard('حجوزات مكتملة',completed.toString(),Icons.check_circle),
+        StatCard('حجوزات ملغاة',cancelled.toString(),Icons.cancel),
+      ]),
+      const SizedBox(height:14),
+      const Text('تقييمات المحلات',style:TextStyle(fontWeight:FontWeight.w900,fontSize:16)),
+      const SizedBox(height:8),
+      for(final s in rated)RecordCard(title:(s['name']??'محل').toString(),
+        sub:'عدد التقييمات: '+(s['ratingCount']??0).toString()+' · مجموع النجوم: '+(s['ratingTotal']??0).toString(),
+        status:(((s['ratingTotal'] as num?)??0)/((s['ratingCount'] as num?)??1)).toStringAsFixed(1)+' / 5',
+        icon:Icons.star),
+    ]);
+  }
+  Widget updatesPage()=>FutureBuilder<List<DocumentSnapshot<Map<String,dynamic>>>>(
+    future:Future.wait([
+      FirebaseFirestore.instance.collection('appUpdates').doc('barber').get(),
+      FirebaseFirestore.instance.collection('appUpdates').doc('customer').get(),
+    ]),
+    builder:(ctx,s){
+      if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+      if(s.hasError)return Center(child:Text('تعذر قراءة بيانات التحديثات: '+s.error.toString()));
+      final docs=s.data??[];
+      return ListView(padding:const EdgeInsets.all(12),children:[
+        const Text('إصدارات تطبيقات BARBERLY',style:TextStyle(fontWeight:FontWeight.w900,fontSize:18)),
+        const SizedBox(height:12),
+        for(var i=0;i<docs.length;i++)RecordCard(
+          title:i==0?'تطبيق الحلاق':'تطبيق الزبون',
+          sub:'الإصدار: '+(docs[i].data()?['latestVersion']??docs[i].data()?['version']??'غير منشور').toString()+
+            '\\nرقم البناء: '+(docs[i].data()?['buildNumber']??'—').toString(),
+          status:docs[i].exists?'بيانات متاحة':'لا توجد بيانات تحديث',
+          icon:Icons.system_update,
+        ),
+        const SizedBox(height:12),
+        const Text('هذه الشاشة للقراءة فقط؛ نشر تحديث جديد يبقى عبر مسار الإصدار المعتمد.',style:TextStyle(color:Colors.blueGrey)),
+      ]);
+    },
+  );
+
   Widget systemPage()=>ListView(padding:const EdgeInsets.all(12),children:[
     RecordCard(title:'Firebase Authentication',sub:'المشروع: '+projectId+'\n'+(FirebaseAuth.instance.currentUser?.email??'—'),status:'متصل',icon:Icons.verified_user),
     const SizedBox(height:8),RecordCard(title:'Cloud Firestore',sub:'المحلات: '+shops.length.toString()+' · الحسابات: '+profiles.length.toString()+' · الحجوزات: '+reservations.length.toString(),status:'متصل',icon:Icons.storage),
