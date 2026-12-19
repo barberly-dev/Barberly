@@ -77,6 +77,32 @@ Widget _themeModeAction() => IconButton(
 /// Reservation states that still occupy a place in the shop queue.
 const activeReservationStatuses = <String>['waiting', 'called', 'serving'];
 
+/// Returns completed reservations ordered by the time the service finished.
+/// Older records without completedAt fall back to createdAt.
+List<Map<String, dynamic>> sortCompletedReservationRecords(
+  Iterable<Map<String, dynamic>> records,
+) {
+  DateTime? dateOf(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return null;
+  }
+
+  final completed = records
+      .where((record) => record['status'] == 'completed')
+      .toList();
+  completed.sort((a, b) {
+    final aDate = dateOf(a['completedAt']) ??
+        dateOf(a['createdAt']) ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+    final bDate = dateOf(b['completedAt']) ??
+        dateOf(b['createdAt']) ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+    return bDate.compareTo(aDate);
+  });
+  return completed;
+}
+
 /// Returns true at the exact expiry millisecond, matching the trusted backend.
 bool isInvitationExpired(int expiresAtMillis, {int? nowMillis}) =>
     expiresAtMillis <= (nowMillis ?? DateTime.now().millisecondsSinceEpoch);
@@ -3359,19 +3385,9 @@ class _BarberStatsTab extends StatelessWidget {
         final activeNow = records
             .where((doc) => activeReservationStatuses.contains(doc.data()['status']))
             .length;
-        final latestCompleted = records
-            .where((doc) => doc.data()['status'] == 'completed')
-            .toList()
-          ..sort((a, b) {
-            final aDate = _dateOf(a.data()['completedAt']) ??
-                _dateOf(a.data()['createdAt']) ??
-                DateTime.fromMillisecondsSinceEpoch(0);
-            final bDate = _dateOf(b.data()['completedAt']) ??
-                _dateOf(b.data()['createdAt']) ??
-                DateTime.fromMillisecondsSinceEpoch(0);
-            return bDate.compareTo(aDate);
-          });
-        final recentCompleted = latestCompleted.take(10).toList();
+        final recentCompleted = sortCompletedReservationRecords(
+          records.map((doc) => doc.data()),
+        ).take(10).toList();
 
         return ListView(
           padding: const EdgeInsets.all(18),
@@ -3454,7 +3470,7 @@ class _BarberStatsTab extends StatelessWidget {
                 body: 'ستظهر هنا أحدث الخدمات بعد إنهاء الأدوار.',
               )
             else
-              for (final doc in recentCompleted)
+              for (final record in recentCompleted)
                 Card(
                   margin: const EdgeInsets.only(bottom: 8),
                   child: ListTile(
@@ -3462,13 +3478,13 @@ class _BarberStatsTab extends StatelessWidget {
                       child: Icon(Icons.person_outline_rounded),
                     ),
                     title: Text(
-                      (doc.data()['customerName'] as String?)?.trim().isNotEmpty == true
+                      (record['customerName'] as String?)?.trim().isNotEmpty == true
                           ? doc.data()['customerName'] as String
                           : 'زبون',
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                     subtitle: Text(
-                      'الدور #${doc.data()['queueNumber'] ?? '—'} · ${_dateLabel(doc.data()['completedAt'] ?? doc.data()['createdAt'])}',
+                      'الدور #${record['queueNumber'] ?? '—'} · ${_dateLabel(record['completedAt'] ?? record['createdAt'])}',
                     ),
                     trailing: const Icon(Icons.check_circle_rounded, color: Color(0xFF32966B)),
                   ),
