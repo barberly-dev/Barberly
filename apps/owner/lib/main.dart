@@ -465,7 +465,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
   Widget shopPage()=>cardList(filtered(shops).map((s){
     final deleted=s['platformStatus']=='deleted';
     final active=reservations.where((r)=>r['shopId']==s['id']&&['waiting','called','serving'].contains(r['status'])).length;
-    return RecordCard(title:(s['name']??'محل بلا اسم').toString(),sub:(s['city']??'—').toString()+' · '+(s['phone']??'—').toString()+'\nID: '+s['id'].toString(),
+    return RecordCard(title:(s['name']??'محل بلا اسم').toString(),sub:"${s['city']??'—'} · ${s['phone']??'—'}\nID: ${s['id']}",
       status:deleted?'محذوف':(s['status']??'مغلق').toString(),icon:Icons.store,actions:[
         if(!deleted)ActionButton('تعديل',Icons.edit,()=>editShop(s)),
         if(!deleted)ActionButton((s['status']=='open'?'إغلاق المحل':'فتح المحل'),Icons.store,()=>confirm('تغيير حالة المحل','هل تريد تغيير حالة المحل؟',()=>setShopStatus(s,s['status']=='open'?'closed':'open'))),
@@ -476,7 +476,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
   Widget accountPage()=>cardList(filtered(profiles).map((p){
     final id=p['id'].toString(), self=id==FirebaseAuth.instance.currentUser?.uid;
     final status=(p['platformStatus']??'active').toString(), deleted=status=='deleted', suspended=status=='suspended';
-    return RecordCard(title:(p['displayName']??'حساب').toString(),sub:(p['role']??'—').toString()+' · '+(p['phoneNumber']??'—').toString()+'\nUID: '+id,
+    return RecordCard(title:(p['displayName']??'حساب').toString(),sub:"${p['role']??'—'} · ${p['phoneNumber']??'—'}\nUID: $id",
       status:deleted?'محذوف':suspended?'معلّق':'نشط',icon:Icons.person,actions:self?[]:[
         if(!deleted)ActionButton('تعديل',Icons.edit,()=>editAccount(p)),
         if(!deleted&&!suspended)ActionButton('تعليق',Icons.pause,()=>confirm('تعليق الحساب','سيُمنع من خدمات BARBERLY دون تعطيل Firebase.',()=>accountStatus(p,'suspended')),danger:true),
@@ -488,24 +488,24 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
   Widget reservationPage()=>cardList(filtered(reservations).map((r){
     final status=(r['status']??'').toString();
     final options=switch(status){'waiting'=>['called','cancelled','skipped'],'called'=>['serving','cancelled','skipped'],'serving'=>['completed'],_=> <String>[]};
-    return RecordCard(title:(r['customerName']??r['displayName']??'زبون').toString()+' · #'+(r['queueNumber']??'—').toString(),
-      sub:(r['shopName']??'').toString()+' · '+(r['customerPhone']??r['phoneNumber']??'—').toString()+'\n'+r['id'].toString(),
+    return RecordCard(title:"${r['customerName']??r['displayName']??'زبون'} · #${r['queueNumber']??'—'}",
+      sub:"${r['shopName']??''} · ${r['customerPhone']??r['phoneNumber']??'—'}\n${r['id']}",
       status:statusLabel(status),icon:Icons.confirmation_number,
       actions:[for(final next in options)ActionButton(statusLabel(next),Icons.sync,()=>confirm('تغيير حالة الحجز','تغيير الحالة إلى '+statusLabel(next)+'؟',()=>reservationTransition(r,next)))]);
   }).toList());
   Widget subscriptionPage()=>cardList(filtered(shops).map((s)=>RecordCard(
-    title:(s['name']??'محل').toString(),sub:'الخطة: '+statusLabel((s['plan']??'—').toString())+' · نهاية الاشتراك: '+dateValue(s['subscriptionEndsAt']??s['trialEndsAt']),
+    title:(s['name']??'محل').toString(),sub:"الخطة: ${statusLabel((s['plan']??'—').toString())} · نهاية الاشتراك: ${dateValue(s['subscriptionEndsAt']??s['trialEndsAt'])}",
     status:statusLabel((s['subscriptionStatus']??'غير محدد').toString()),icon:Icons.card_membership,
     actions:[ActionButton('إدارة الاشتراك',Icons.edit_calendar,()=>editSubscription(s))],
   )).toList());
   Widget auditPage()=>ListView.separated(padding:const EdgeInsets.all(12),itemCount:logs.length,separatorBuilder:(_,__)=>const SizedBox(height:7),
     itemBuilder:(c,i){final l=logs[i];return Card(child:ListTile(leading:const Icon(Icons.history,color:forest),
       title:Text((l['action']??'عملية').toString(),style:const TextStyle(fontWeight:FontWeight.w800)),
-      subtitle:Text((l['targetType']??'').toString()+' · '+(l['targetId']??'').toString()+'\n'+dateValue(l['createdAt'])),isThreeLine:true));});
+      subtitle:Text("${l['targetType']??''} · ${l['targetId']??''}\n${dateValue(l['createdAt'])}"),isThreeLine:true));});
   Widget reportsPage(){
     final rated=shops.where((s)=>(s['ratingCount'] as num? ?? 0)>0).toList();
-    final totalRatings=rated.fold<int>(0,(sum,s)=>sum+((s['ratingCount'] as num?)??0).toInt());
-    final totalStars=rated.fold<int>(0,(sum,s)=>sum+((s['ratingTotal'] as num?)??0).toInt());
+    final totalRatings=rated.fold<int>(0,(total,shop)=>total+((shop['ratingCount'] as num?)??0).toInt());
+    final totalStars=rated.fold<int>(0,(total,shop)=>total+((shop['ratingTotal'] as num?)??0).toInt());
     final average=totalRatings==0?'—':(totalStars/totalRatings).toStringAsFixed(2);
     final completed=reservations.where((r)=>r['status']=='completed').length;
     final cancelled=reservations.where((r)=>r['status']=='cancelled').length;
@@ -522,8 +522,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       const Text('تقييمات المحلات',style:TextStyle(fontWeight:FontWeight.w900,fontSize:16)),
       const SizedBox(height:8),
       for(final s in rated)RecordCard(title:(s['name']??'محل').toString(),
-        sub:'عدد التقييمات: '+(s['ratingCount']??0).toString()+' · مجموع النجوم: '+(s['ratingTotal']??0).toString(),
-        status:(((s['ratingTotal'] as num?)??0)/((s['ratingCount'] as num?)??1)).toStringAsFixed(1)+' / 5',
+        sub:"عدد التقييمات: ${s['ratingCount']??0} · مجموع النجوم: ${s['ratingTotal']??0}",
+        status:"${(((s['ratingTotal'] as num?)??0)/((s['ratingCount'] as num?)??1)).toStringAsFixed(1)} / 5",
         icon:Icons.star),
     ]);
   }
@@ -541,8 +541,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         const SizedBox(height:12),
         for(var i=0;i<docs.length;i++)RecordCard(
           title:i==0?'تطبيق الحلاق':'تطبيق الزبون',
-          sub:'الإصدار: '+(docs[i].data()?['latestVersion']??docs[i].data()?['version']??'غير منشور').toString()+
-            '\\nرقم البناء: '+(docs[i].data()?['buildNumber']??'—').toString(),
+          sub:'الإصدار: ${docs[i].data()?['latestVersion']??docs[i].data()?['version']??'غير منشور'}' +
+            '\\nرقم البناء: ${docs[i].data()?['buildNumber']??'—'}',
           status:docs[i].exists?'بيانات متاحة':'لا توجد بيانات تحديث',
           icon:Icons.system_update,
         ),
@@ -553,8 +553,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
   );
 
   Widget systemPage()=>ListView(padding:const EdgeInsets.all(12),children:[
-    RecordCard(title:'Firebase Authentication',sub:'المشروع: '+projectId+'\n'+(FirebaseAuth.instance.currentUser?.email??'—'),status:'متصل',icon:Icons.verified_user),
-    const SizedBox(height:8),RecordCard(title:'Cloud Firestore',sub:'المحلات: '+shops.length.toString()+' · الحسابات: '+profiles.length.toString()+' · الحجوزات: '+reservations.length.toString(),status:'متصل',icon:Icons.storage),
+    RecordCard(title:'Firebase Authentication',sub:'المشروع: $projectId\n${FirebaseAuth.instance.currentUser?.email??'—'}',status:'متصل',icon:Icons.verified_user),
+    const SizedBox(height:8),RecordCard(title:'Cloud Firestore',sub:'المحلات: ${shops.length} · الحسابات: ${profiles.length} · الحجوزات: ${reservations.length}',status:'متصل',icon:Icons.storage),
     const SizedBox(height:8),RecordCard(title:'التطبيق',sub:'BARBERLY Owner · 2.3.0\nFlutter Native — لا يستخدم WebView.',status:'أصلي',icon:Icons.phone_android),
     const SizedBox(height:14),FilledButton.icon(onPressed:refresh,icon:const Icon(Icons.sync),label:const Text('مزامنة البيانات')),
   ]);
