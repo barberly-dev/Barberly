@@ -3,6 +3,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+Future<void> _scrollTo(WidgetTester tester, Finder target) async {
+  final mainList = find.byType(ListView).first;
+  var attempts = 0;
+  while (target.evaluate().isEmpty && attempts < 16) {
+    await tester.drag(mainList, const Offset(0, -320));
+    await tester.pumpAndSettle();
+    attempts++;
+  }
+  expect(target, findsWidgets);
+  await tester.ensureVisible(target.first);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -19,11 +32,11 @@ void main() {
     expect(find.text('اختَر القَصّة التي تشبهك'), findsOneWidget);
     expect(find.byType(CustomPaint), findsWidgets);
 
-    await tester.scrollUntilVisible(find.text('مستشار الستايل').first, 260, scrollable: find.byType(Scrollable).first);
+    await _scrollTo(tester, find.text('مستشار الستايل'));
     expect(find.text('مستشار الستايل'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('إنجازاتك').first, 260, scrollable: find.byType(Scrollable).first);
+    await _scrollTo(tester, find.text('إنجازاتك'));
     expect(find.text('إنجازاتك'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('نصائح الحلاق').first, 260, scrollable: find.byType(Scrollable).first);
+    await _scrollTo(tester, find.text('نصائح الحلاق'));
     expect(find.text('نصائح الحلاق'), findsOneWidget);
   });
 
@@ -34,7 +47,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('اعرض اقتراحاتي').first, 260, scrollable: find.byType(Scrollable).first);
+    await _scrollTo(tester, find.text('اعرض اقتراحاتي'));
     await tester.tap(find.text('اعرض اقتراحاتي'));
     await tester.pumpAndSettle();
 
@@ -49,11 +62,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('مستقيم').first, 260, scrollable: find.byType(Scrollable).first);
+    await _scrollTo(tester, find.text('مستقيم'));
     await tester.tap(find.text('مستقيم'));
-    await tester.scrollUntilVisible(find.text('بسيط وعملي').first, 180, scrollable: find.byType(Scrollable).first);
+    await _scrollTo(tester, find.text('بسيط وعملي'));
     await tester.tap(find.text('بسيط وعملي'));
-    await tester.scrollUntilVisible(find.text('اعرض اقتراحاتي').first, 180, scrollable: find.byType(Scrollable).first);
+    await _scrollTo(tester, find.text('اعرض اقتراحاتي'));
     await tester.tap(find.text('اعرض اقتراحاتي'));
     await tester.pumpAndSettle();
 
