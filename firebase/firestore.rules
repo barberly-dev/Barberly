@@ -54,7 +54,8 @@ service cloud.firestore {
     // Subscription expiry is enforced by Firestore itself, not only by client UI.
     function subscriptionActive(shopId) {
       let shop = get(shopPath(shopId)).data;
-      return ('subscriptionStatus' in shop) && (
+      return (!('platformStatus' in shop) || shop.platformStatus != 'archived')
+        && ('subscriptionStatus' in shop) && (
         (shop.subscriptionStatus == 'trial' && (
           ('trialEndsAt' in shop && shop.trialEndsAt is timestamp
             && shop.trialEndsAt > request.time)
@@ -274,7 +275,7 @@ service cloud.firestore {
           || (request.resource.data.phoneNumber is string
             && request.resource.data.phoneNumber.matches('^\\+213[0-9]{9}$')))
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['platformStatus'])
-          || request.resource.data.platformStatus in ['active', 'suspended'])
+          || request.resource.data.platformStatus in ['active', 'suspended', 'archived'])
       );
       allow delete: if false;
     }
@@ -313,7 +314,7 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name', 'city', 'phone', 'status', 'averageServiceMinutes',
           'plan', 'subscriptionStatus', 'trialEndsAt', 'subscriptionEndsAt',
-          'updatedAt', 'updatedBy'
+          'platformStatus', 'updatedAt', 'updatedBy'
         ])
         && request.resource.data.updatedBy == request.auth.uid
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name'])
@@ -324,6 +325,8 @@ service cloud.firestore {
           || (request.resource.data.phone is string && request.resource.data.phone.size() <= 24))
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['status'])
           || request.resource.data.status in ['open', 'closed'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['platformStatus'])
+          || request.resource.data.platformStatus in ['active', 'archived'])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['averageServiceMinutes'])
           || (request.resource.data.averageServiceMinutes is int && request.resource.data.averageServiceMinutes >= 5 && request.resource.data.averageServiceMinutes <= 120))
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan'])
@@ -591,7 +594,8 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.action in [
           'shop.update', 'account.profile.update', 'account.suspend',
-          'account.reactivate', 'subscription.update', 'reservation.transition'
+          'account.reactivate', 'account.archive', 'account.restore',
+          'shop.archive', 'shop.restore', 'subscription.update', 'reservation.transition'
         ]
         && request.resource.data.targetType in ['shop', 'account', 'reservation']
         && request.resource.data.targetId is string
