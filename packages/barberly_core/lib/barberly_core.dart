@@ -2795,6 +2795,14 @@ class _CustomerVisitHistoryDialog extends StatefulWidget {
 class _CustomerVisitHistoryDialogState
     extends State<_CustomerVisitHistoryDialog> {
   late final Future<QuerySnapshot<Map<String, dynamic>>> _history;
+  String _savedNote = '';
+
+  String get _noteStorageKey {
+    final identity = widget.customerId?.isNotEmpty == true
+        ? widget.customerId!
+        : normalizeAlgerianPhone(widget.phone);
+    return 'barberly_customer_note_v1_${widget.shopId}_$identity';
+  }
 
   @override
   void initState() {
@@ -2808,63 +2816,103 @@ class _CustomerVisitHistoryDialogState
         : reservations.where('customerPhone',
             isEqualTo: normalizeAlgerianPhone(widget.phone));
     _history = query.orderBy('createdAt', descending: true).limit(50).get();
+    unawaited(_loadSavedNote());
+  }
+
+  Future<void> _loadSavedNote() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final note = preferences.getString(_noteStorageKey) ?? '';
+      if (mounted) setState(() => _savedNote = note);
+    } catch (_) {
+      // Notes remain editable even if this device cannot read local storage.
+    }
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text('زيارات ${widget.customerName}'),
+        title: Text('ملف ${widget.customerName}'),
         content: SizedBox(
           width: 420,
           child: FutureBuilder<QuerySnapshot<Map<String, dynamic>>>(
             future: _history,
             builder: (context, snapshot) {
-              if (snapshot.hasError) {
+              if (snapshot.hasError && _savedNote.isEmpty) {
                 return const Text('تعذر تحميل سجل الزيارات حالياً.');
               }
-              if (!snapshot.hasData) {
+              if (!snapshot.hasData && _savedNote.isEmpty) {
                 return const Padding(
                   padding: EdgeInsets.all(22),
                   child: Center(child: CircularProgressIndicator()),
                 );
               }
-              final docs = snapshot.data!.docs;
+              final docs = snapshot.data?.docs ?? [];
               final completed =
                   docs.where((doc) => doc.data()['status'] == 'completed').length;
-              if (docs.isEmpty) {
-                return const Text('لا توجد زيارات سابقة مسجلة لهذا الزبون.');
+              if (docs.isEmpty && _savedNote.isEmpty) {
+                return const Text('لا توجد زيارات سابقة أو ملاحظات محفوظة لهذا الزبون.');
               }
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('آخر ${docs.length} زيارة · ${completed} خدمة مكتملة',
-                      style: TextStyle(
-                          color: _muted, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 300,
-                    child: ListView.separated(
-                      itemCount: docs.length,
-                      separatorBuilder: (_, __) => const Divider(height: 12),
-                      itemBuilder: (context, index) {
-                        final data = docs[index].data();
-                        final createdAt = data['createdAt'];
-                        final date = createdAt is Timestamp
-                            ? MaterialLocalizations.of(context)
-                                .formatMediumDate(createdAt.toDate())
-                            : 'تاريخ غير متاح';
-                        return Row(
-                          children: [
-                            Expanded(child: Text(date)),
-                            Text('دور ${data['queueNumber'] ?? '—'}'),
-                            const SizedBox(width: 8),
-                            _StatusPill(
-                                status: data['status'] as String? ?? ''),
-                          ],
-                        );
-                      },
+                  if (_savedNote.isNotEmpty) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: _darkModeEnabled
+                            ? const Color(0xFF2A2118)
+                            : const Color(0xFFFFF7E8),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: _gold.withValues(alpha: .35)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text('ملاحظة الحلاق',
+                              style: TextStyle(fontWeight: FontWeight.w900)),
+                          const SizedBox(height: 5),
+                          SelectableText(_savedNote),
+                          const SizedBox(height: 4),
+                          Text('محفوظة على هذا الجهاز',
+                              style: TextStyle(color: _muted, fontSize: 10)),
+                        ],
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (docs.isEmpty)
+                    const Text('لا توجد زيارات سابقة مسجلة.')
+                  else ...[
+                    Text('آخر ${docs.length} زيارة · $completed خدمة مكتملة',
+                        style: TextStyle(
+                            color: _muted, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 300,
+                      child: ListView.separated(
+                        itemCount: docs.length,
+                        separatorBuilder: (_, __) => const Divider(height: 12),
+                        itemBuilder: (context, index) {
+                          final data = docs[index].data();
+                          final createdAt = data['createdAt'];
+                          final date = createdAt is Timestamp
+                              ? MaterialLocalizations.of(context)
+                                  .formatMediumDate(createdAt.toDate())
+                              : 'تاريخ غير متاح';
+                          return Row(
+                            children: [
+                              Expanded(child: Text(date)),
+                              Text('دور ${data['queueNumber'] ?? '—'}'),
+                              const SizedBox(width: 8),
+                              _StatusPill(
+                                  status: data['status'] as String? ?? ''),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ],
               );
             },
@@ -2872,16 +2920,19 @@ class _CustomerVisitHistoryDialogState
         ),
         actions: [
           TextButton.icon(
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) => _CustomerNoteDialog(
-                shopId: widget.shopId,
-                customerId: widget.customerId,
-                phone: widget.phone,
-              ),
-            ),
+            onPressed: () async {
+              await showDialog<void>(
+                context: context,
+                builder: (_) => _CustomerNoteDialog(
+                  shopId: widget.shopId,
+                  customerId: widget.customerId,
+                  phone: widget.phone,
+                ),
+              );
+              await _loadSavedNote();
+            },
             icon: const Icon(Icons.edit_note_rounded),
-            label: const Text('ملاحظة'),
+            label: const Text('تعديل الملاحظة'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -3227,6 +3278,9 @@ class _QueueTab extends StatelessWidget {
               docs.where((doc) => doc.data()['status'] == 'called').length;
           final servingCount =
               docs.where((doc) => doc.data()['status'] == 'serving').length;
+          final nextWaiting = docs.where(
+            (doc) => doc.data()['status'] == 'waiting',
+          );
           return Column(children: [
             Row(children: [
               Expanded(
@@ -3247,6 +3301,24 @@ class _QueueTab extends StatelessWidget {
                       label: 'قيد الخدمة',
                       icon: Icons.content_cut_rounded)),
             ]),
+            if (waitingCount > 0) ...[
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(60),
+                    textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  onPressed: open
+                      ? () => _change(context, nextWaiting.first.id, 'called')
+                      : null,
+                  icon: const Icon(Icons.notifications_active_rounded, size: 25),
+                  label: const Text('نادِ الدور التالي'),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             if (docs.isEmpty)
               const Padding(
@@ -3305,7 +3377,7 @@ class _QueueTab extends StatelessWidget {
                               _isValidAlgerianPhone(
                                   data['customerPhone'] as String? ?? ''))
                             _SmallAction(
-                                label: 'سجل الزبون',
+                                label: 'ملف الزبون',
                                 icon: Icons.history_rounded,
                                 onPressed: () => _showCustomerVisitHistory(
                                     context, shopId, data)),
@@ -3415,6 +3487,19 @@ class _BarberStatsTab extends StatelessWidget {
         final activeNow = records
             .where((doc) => activeReservationStatuses.contains(doc.data()['status']))
             .length;
+        final weeklyValues = List.generate(7, (index) {
+          final day = weekStart.add(Duration(days: index));
+          return weekRecords.where((doc) {
+            final created = _dateOf(doc.data()['createdAt']);
+            return created != null && created.year == day.year &&
+                created.month == day.month && created.day == day.day;
+          }).length;
+        });
+        const weekdayNames = ['اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت', 'أحد'];
+        final weeklyLabels = List.generate(7, (index) {
+          final day = weekStart.add(Duration(days: index));
+          return weekdayNames[day.weekday - 1];
+        });
         final recentCompleted = sortCompletedReservationRecords(
           records.map((doc) => doc.data()),
         ).take(10).toList();
@@ -3459,6 +3544,8 @@ class _BarberStatsTab extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 14),
+            _BarberWeeklyActivityChart(values: weeklyValues, labels: weeklyLabels),
             const SizedBox(height: 14),
             Card(
               child: Padding(
@@ -3522,6 +3609,63 @@ class _BarberStatsTab extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _BarberWeeklyActivityChart extends StatelessWidget {
+  const _BarberWeeklyActivityChart({
+    required this.values,
+    required this.labels,
+  });
+
+  final List<int> values;
+  final List<String> labels;
+
+  @override
+  Widget build(BuildContext context) {
+    final peak = values.fold<int>(1, (best, value) => value > best ? value : best);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('الحجوزات حسب أيام الأسبوع',
+                style: TextStyle(fontWeight: FontWeight.w900)),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 124,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var index = 0; index < values.length; index++)
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Text(values[index].toString(),
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 4),
+                          Container(
+                            height: values[index] == 0 ? 4 : 80 * values[index] / peak,
+                            width: 18,
+                            decoration: BoxDecoration(
+                              color: _gold,
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(labels[index], style: const TextStyle(fontSize: 10)),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

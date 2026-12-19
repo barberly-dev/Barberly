@@ -13,16 +13,17 @@ DateTime _endOfSelectedDay(DateTime date) =>
     DateTime(date.year, date.month, date.day, 23, 59, 59, 999);
 
 const _ownerThemePreferenceKey = 'barberly_owner_theme_mode_v1';
-final ValueNotifier<ThemeMode> _ownerThemeMode = ValueNotifier<ThemeMode>(ThemeMode.light);
+final ValueNotifier<ThemeMode> _ownerThemeMode = ValueNotifier<ThemeMode>(ThemeMode.dark);
 
 Future<void> _loadOwnerTheme() async {
   try {
     final preferences = await SharedPreferences.getInstance();
-    _ownerThemeMode.value = preferences.getString(_ownerThemePreferenceKey) == 'dark'
+    final savedMode = preferences.getString(_ownerThemePreferenceKey) ?? 'dark';
+    _ownerThemeMode.value = savedMode == 'dark'
         ? ThemeMode.dark
         : ThemeMode.light;
   } catch (_) {
-    _ownerThemeMode.value = ThemeMode.light;
+    _ownerThemeMode.value = ThemeMode.dark;
   }
 }
 
@@ -56,20 +57,20 @@ Widget _ownerThemeAction() => ValueListenableBuilder<ThemeMode>(
 );
 
 ThemeData ownerTheme({bool dark = false}) {
-  final background = dark ? const Color(0xFF101815) : canvas;
-  final surface = dark ? const Color(0xFF1B2821) : Colors.white;
-  final foreground = dark ? const Color(0xFFEAF1EC) : const Color(0xFF14211F);
-  final muted = dark ? const Color(0xFFAAB9B0) : const Color(0xFF73817C);
-  final line = dark ? const Color(0xFF34433B) : const Color(0xFFE1E9E3);
-  final primary = dark ? const Color(0xFFA9D58C) : forest;
+  final background = dark ? const Color(0xFF0B0B0D) : canvas;
+  final surface = dark ? const Color(0xFF191919) : Colors.white;
+  final foreground = dark ? const Color(0xFFF4F1EB) : const Color(0xFF14211F);
+  final muted = dark ? const Color(0xFFB9B0A4) : const Color(0xFF73817C);
+  final line = dark ? const Color(0xFF3A332C) : const Color(0xFFE1E9E3);
+  final primary = dark ? const Color(0xFFFFB547) : forest;
   return ThemeData(
     useMaterial3: true,
     brightness: dark ? Brightness.dark : Brightness.light,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: dark ? const Color(0xFF2D604A) : forest,
+      seedColor: dark ? const Color(0xFF342419) : forest,
       brightness: dark ? Brightness.dark : Brightness.light,
       primary: primary,
-      secondary: lime,
+      secondary: dark ? const Color(0xFFFFD166) : lime,
       surface: surface,
     ),
     scaffoldBackgroundColor: background,
@@ -216,10 +217,37 @@ class _LoginViewState extends State<LoginView> {
     padding: const EdgeInsets.all(24), child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 430),
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Align(alignment: AlignmentDirectional.centerEnd, child: _ownerThemeAction()),
-      Container(height: 78, alignment: Alignment.center, decoration: BoxDecoration(color: forest, borderRadius: BorderRadius.circular(24)),
-        child: const Icon(Icons.content_cut, color: lime, size: 38)),
+      Container(
+        height: 82,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+          boxShadow: [
+            BoxShadow(
+              color: Theme.of(context).colorScheme.primary.withValues(alpha: .10),
+              blurRadius: 28,
+              offset: const Offset(0, 12),
+            ),
+          ],
+        ),
+        child: Icon(
+          Icons.content_cut_rounded,
+          color: Theme.of(context).colorScheme.primary,
+          size: 40,
+        ),
+      ),
       const SizedBox(height: 22),
-      const Text('BARBERLY', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: forest)),
+      Text(
+        'BARBERLY',
+        style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+          fontSize: 30,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 2,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
       const Text('مركز إدارة المنصة', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
       const SizedBox(height: 28),
       TextField(controller: email, keyboardType: TextInputType.emailAddress, textDirection: TextDirection.ltr,
@@ -293,9 +321,23 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       final s = result[1].docs.map((d) => {'id':d.id,...d.data()}).toList();
       final l = result[2].docs.map((d) => {'id':d.id,...d.data()}).toList();
       final q = <Map<String,dynamic>>[];
-      for (final shop in s) {
-        final docs = await db.collection('shops').doc(shop['id']).collection('reservations').get();
-        for (final d in docs.docs) { q.add({'id':d.id,'shopId':shop['id'],'shopName':shop['name']??'—',...d.data()}); }
+      // Keep Firestore reads bounded while avoiding one network round-trip per shop.
+      for (var offset = 0; offset < s.length; offset += 5) {
+        final batch = s.skip(offset).take(5).toList();
+        final reservationGroups = await Future.wait(batch.map((shop) async {
+          final docs = await db
+              .collection('shops')
+              .doc(shop['id'])
+              .collection('reservations')
+              .get();
+          return docs.docs.map((d) => {
+            'id': d.id,
+            'shopId': shop['id'],
+            'shopName': shop['name'] ?? '—',
+            ...d.data(),
+          }).toList();
+        }));
+        q.addAll(reservationGroups.expand((group) => group));
       }
       if (!mounted) return;
       setState(() { profiles=p; shops=s; logs=l; reservations=q; loading=false; });
@@ -311,6 +353,26 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
   }
   String dateOnly(DateTime date) =>
       '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+
+  String subscriptionStartDate(Map<String, dynamic> shop) {
+    if (shop['subscriptionStatus'] == 'trial') {
+      return dateValue(shop['trialStartedAt']);
+    }
+    if (shop['subscriptionStatus'] != 'active') return '—';
+    final activations = logs.where((entry) {
+      if (entry['action'] != 'subscription.update' ||
+          entry['targetId'] != shop['id']) {
+        return false;
+      }
+      final before = entry['before'];
+      final after = entry['after'];
+      if (before is! Map || after is! Map) return false;
+      return before['subscriptionStatus'] != 'active' &&
+          after['subscriptionStatus'] == 'active';
+    }).toList();
+    // Audit entries are loaded newest first; the first transition is the latest activation.
+    return activations.isEmpty ? 'غير مسجل في سجل التفعيل' : dateValue(activations.first['createdAt']);
+  }
 
   void message(String v,{bool bad=false}) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor:bad?Colors.red.shade800:const Color(0xFF14211F),content:Text(v)));
@@ -413,6 +475,116 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     message(status=='open'?'تم فتح المحل.':'تم إغلاق المحل.');await refresh();
   }
 
+  Future<void> showShopDetails(Map<String, dynamic> shop) async {
+    final shopId = shop['id'].toString();
+    final ownerUid = shop['ownerId']?.toString();
+    final barberMatches = profiles.where((profile) =>
+        profile['id'] == ownerUid && profile['role'] == 'barber').toList();
+    final barber = barberMatches.isEmpty ? null : barberMatches.first;
+    final rawEnd = shop['subscriptionStatus'] == 'trial'
+        ? shop['trialEndsAt']
+        : shop['subscriptionEndsAt'];
+    final endDate = rawEnd is Timestamp ? dateOnly(rawEnd.toDate()) : 'غير محدد';
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text((shop['name'] ?? 'ملف المحل').toString()),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _detailLine('معرّف المحل', shopId),
+                _detailLine('المدينة', shop['city']),
+                _detailLine('الهاتف', shop['phone']),
+                _detailLine('حالة التشغيل', statusLabel((shop['status'] ?? 'closed').toString())),
+                _detailLine('حالة المنصة', statusLabel((shop['platformStatus'] ?? 'active').toString())),
+                _detailLine('الخطة', statusLabel((shop['plan'] ?? 'free').toString())),
+                _detailLine('الاشتراك', statusLabel((shop['subscriptionStatus'] ?? 'غير محدد').toString())),
+                _detailLine('بداية الاشتراك/التجربة', subscriptionStartDate(shop)),
+                _detailLine('نهاية الصلاحية', endDate),
+                _detailLine('متوسط الخدمة', '${shop['averageServiceMinutes'] ?? 20} دقيقة'),
+                _detailLine('سعة الطابور', shop['queueCapacity'] ?? 25),
+                const Divider(height: 24),
+                Text('ملف الحلاق المرتبط', style: Theme.of(dialogContext).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                if (barber == null)
+                  const Text('لم يُعثر على حساب حلاق مرتبط بهذا المحل ضمن البيانات المحمّلة.')
+                else ...[
+                  _detailLine('الاسم', barber['displayName']),
+                  _detailLine('الدور', barber['role']),
+                  _detailLine('الهاتف', barber['phoneNumber']),
+                  _detailLine('البريد', barber['email']),
+                  _detailLine('حالة الحساب', statusLabel((barber['platformStatus'] ?? 'active').toString())),
+                  _detailLine('UID', barber['id']),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إغلاق')),
+          if ((shop['platformStatus'] ?? 'active') != 'deleted')
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                editSubscription(shop);
+              },
+              icon: const Icon(Icons.card_membership),
+              label: const Text('إدارة الاشتراك'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> showAccountDetails(Map<String, dynamic> profile) async {
+    final shopId = profile['shopId']?.toString();
+    final matchingShops = shops.where((shop) => shop['id'] == shopId).toList();
+    final shop = matchingShops.isEmpty ? null : matchingShops.first;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text((profile['displayName'] ?? 'ملف الحساب').toString()),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _detailLine('UID', profile['id']),
+                _detailLine('الدور', profile['role']),
+                _detailLine('الهاتف', profile['phoneNumber']),
+                _detailLine('البريد', profile['email']),
+                _detailLine('حالة الحساب', statusLabel((profile['platformStatus'] ?? 'active').toString())),
+                _detailLine('معرّف المحل', shopId),
+                _detailLine('المحل المرتبط', shop?['name'] ?? 'لا يوجد ارتباط مسجل'),
+                _detailLine('تاريخ الإنشاء', dateValue(profile['createdAt'])),
+                _detailLine('آخر تحديث', dateValue(profile['updatedAt'])),
+              ],
+            ),
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إغلاق'))],
+      ),
+    );
+  }
+
+  Widget _detailLine(String label, dynamic value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(width: 132, child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800))),
+        const SizedBox(width: 8),
+        Expanded(child: SelectableText((value == null || value.toString().isEmpty) ? '—' : value.toString())),
+      ],
+    ),
+  );
+
   Future<void> editShop(Map<String,dynamic> s) async {
     final name=TextEditingController(text:(s['name']??'').toString());
     final city=TextEditingController(text:(s['city']??'').toString());
@@ -514,15 +686,30 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       final ref=db.collection('shops').doc(id),snap=await tx.get(ref);
       if(!snap.exists)throw Exception('المحل غير موجود.');
       final before=snap.data()!;
+      final activationTime = Timestamp.fromDate(DateTime.now());
+      final existingTrialStart = before['trialStartedAt'];
       final after=<String,dynamic>{
-        'plan':plan,'subscriptionStatus':status,
+        'plan':plan,
+        'subscriptionStatus':status,
+        'trialStartedAt':status == 'trial'
+            ? (before['subscriptionStatus'] == 'trial' && existingTrialStart is Timestamp
+                ? existingTrialStart
+                : activationTime)
+            : existingTrialStart,
         'trialEndsAt':status=='trial'?Timestamp.fromDate(trialEnd):null,
         'subscriptionEndsAt':status=='active'?Timestamp.fromDate(subEnd):null,
       };
       tx.update(ref,{...after,'updatedAt':FieldValue.serverTimestamp(),'updatedBy':actor});
       final log=db.collection('adminAuditLogs').doc();
       tx.set(log,{'action':'subscription.update','targetType':'shop','targetId':id,'actorUid':actor,'createdAt':FieldValue.serverTimestamp(),
-        'before':{'plan':before['plan'],'subscriptionStatus':before['subscriptionStatus'],'trialEndsAt':before['trialEndsAt'],'subscriptionEndsAt':before['subscriptionEndsAt']},'after':after});
+        'before':{
+          'plan':before['plan'],
+          'subscriptionStatus':before['subscriptionStatus'],
+          'trialStartedAt':before['trialStartedAt'],
+          'trialEndsAt':before['trialEndsAt'],
+          'subscriptionEndsAt':before['subscriptionEndsAt'],
+        },
+        'after':after});
     });
     message('تم تحديث الاشتراك.');await refresh();
   }
@@ -549,7 +736,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
           if(!wide)SizedBox(height:68,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.all(8),
             children:[for(var i=0;i<titles.length;i++)Padding(padding:const EdgeInsets.symmetric(horizontal:4),child:ChoiceChip(
               selected:tab==i,label:Text(titles[i]),avatar:Icon(icons[i],size:17),onSelected:(_)=>setState(()=>tab=i)))])),
-          if(tab>=1&&tab<=4)Padding(padding:const EdgeInsets.all(10),child:TextField(
+          if(tab>=1&&tab<=5)Padding(padding:const EdgeInsets.all(10),child:TextField(
             onChanged:(v)=>setState(()=>search=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'بحث بالاسم أو الهاتف أو المعرّف'))),
           Expanded(child:loading?const Center(child:CircularProgressIndicator()):error!=null
             ?Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -566,22 +753,137 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     final liveShops=shops.where((s)=>(s['platformStatus']??'active')!='deleted').length;
     final liveProfiles=profiles.where((p)=>(p['platformStatus']??'active')=='active').length;
     final queue=reservations.where((r)=>['waiting','called','serving'].contains(r['status'])).length;
+    final activeSubscriptions=shops.where((s)=>s['subscriptionStatus']=='active').length;
+    final trialSubscriptions=shops.where((s)=>s['subscriptionStatus']=='trial').length;
+    final expiredShops = shops.where((shop) {
+      final status = (shop['subscriptionStatus'] ?? '').toString();
+      final rawEnd = status == 'trial' ? shop['trialEndsAt'] : shop['subscriptionEndsAt'];
+      final end = rawEnd is Timestamp ? rawEnd.toDate() : null;
+      return status == 'expired' || (end != null && end.isBefore(DateTime.now()));
+    }).toList();
+    final expiredSubscriptions = expiredShops.length;
+    final suspendedProfiles=profiles.where((p)=>p['platformStatus']=='suspended').length;
+    final expiringSoon = shops.where((shop) {
+      final status = (shop['subscriptionStatus'] ?? '').toString();
+      if (status != 'active' && status != 'trial') return false;
+      final rawEnd = status == 'trial' ? shop['trialEndsAt'] : shop['subscriptionEndsAt'];
+      final end = rawEnd is Timestamp ? rawEnd.toDate() : null;
+      return end != null && !end.isBefore(DateTime.now()) &&
+          end.difference(DateTime.now()).inDays <= 7;
+    }).toList();
     return ListView(padding:const EdgeInsets.all(14),children:[
-      Container(padding:const EdgeInsets.all(22),decoration:BoxDecoration(color:forest,borderRadius:BorderRadius.circular(22)),
-        child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text('مرحباً بك في مركز الإدارة',style:TextStyle(color:Colors.white,fontSize:20,fontWeight:FontWeight.w900)),
-          SizedBox(height:8),Text('إدارة منصة BARBERLY من تطبيق Flutter أصلي.',style:TextStyle(color:Colors.white70))])),
+      Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: AlignmentDirectional.topStart,
+            end: AlignmentDirectional.bottomEnd,
+            colors: Theme.of(context).brightness == Brightness.dark
+                ? const [Color(0xFF302014), Color(0xFF111113)]
+                : const [Color(0xFF173D35), Color(0xFF24564A)],
+          ),
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.primary.withValues(alpha: .24),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Theme.of(context).colorScheme.primary.withValues(alpha: .08),
+              blurRadius: 28,
+              offset: const Offset(0, 12),
+            ),
+          ],
+        ),
+        child: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'مرحباً بك في BARBERLY',
+              style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900),
+            ),
+            SizedBox(height: 8),
+            Text(
+              'لوحة قيادة المنصة · تحكّم ومتابعة من مكان واحد',
+              style: TextStyle(color: Colors.white70, height: 1.5),
+            ),
+          ],
+        ),
+      ),
       const SizedBox(height:14),
-      GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:MediaQuery.sizeOf(context).width>600?4:2,
-        crossAxisSpacing:9,mainAxisSpacing:9,childAspectRatio:1.5,children:[
+      GridView.count(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        crossAxisCount: MediaQuery.sizeOf(context).width > 900 ? 4 : 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 1.45,
+        children: [
           StatCard('المحلات النشطة',liveShops.toString(),Icons.store),
           StatCard('الحسابات النشطة',liveProfiles.toString(),Icons.people),
           StatCard('الطابور الحالي',queue.toString(),Icons.groups),
           StatCard('الحجوزات الكلية',reservations.length.toString(),Icons.calendar_month),
-        ]),
-      const SizedBox(height:16),const Text('اختصارات الإدارة',style:TextStyle(fontWeight:FontWeight.w900,fontSize:17)),
-      for(final item in [(1,'إدارة المحلات',Icons.store),(2,'إدارة الحسابات',Icons.people),(3,'متابعة الحجوزات',Icons.calendar_month),(5,'سجل العمليات',Icons.receipt_long)])
-        Card(child:ListTile(onTap:()=>setState(()=>tab=item.$1),leading:Icon(item.$3,color:forest),title:Text(item.$2,style:const TextStyle(fontWeight:FontWeight.w800)),trailing:const Icon(Icons.chevron_left))),
+          StatCard('اشتراكات نشطة',activeSubscriptions.toString(),Icons.verified_rounded),
+          StatCard('فترات تجريبية',trialSubscriptions.toString(),Icons.hourglass_top_rounded),
+          StatCard('اشتراكات منتهية',expiredSubscriptions.toString(),Icons.event_busy_rounded),
+          StatCard('حسابات معلّقة',suspendedProfiles.toString(),Icons.pause_circle_outline_rounded),
+        ],
+      ),
+      const SizedBox(height:16),
+      if (expiredSubscriptions > 0 || suspendedProfiles > 0 || expiringSoon.isNotEmpty)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [
+                  Icon(Icons.warning_amber_rounded, color: Theme.of(context).colorScheme.error),
+                  const SizedBox(width: 8),
+                  const Text('تحتاج إلى متابعة', style: TextStyle(fontWeight: FontWeight.w900)),
+                ]),
+                const SizedBox(height: 8),
+                if (expiredSubscriptions > 0)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.event_busy_rounded),
+                    title: Text('$expiredSubscriptions اشتراك منتهٍ'),
+                    subtitle: const Text('راجع المحلات وأعد التفعيل يدوياً عند الحاجة.'),
+                    trailing: const Icon(Icons.chevron_left),
+                    onTap: () => setState(() => tab = 4),
+                  ),
+                if (expiringSoon.isNotEmpty)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.hourglass_bottom_rounded),
+                    title: Text('${expiringSoon.length} اشتراكاً ينتهي خلال 7 أيام'),
+                    subtitle: Text(expiringSoon.take(3).map((shop) => (shop['name'] ?? 'محل').toString()).join(' · ')),
+                    trailing: const Icon(Icons.chevron_left),
+                    onTap: () => setState(() => tab = 4),
+                  ),
+                if (suspendedProfiles > 0)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.pause_circle_outline_rounded),
+                    title: Text('$suspendedProfiles حساباً معلّقاً'),
+                    subtitle: const Text('راجع الحسابات المعلّقة قبل إعادة تفعيلها.'),
+                    trailing: const Icon(Icons.chevron_left),
+                    onTap: () => setState(() => tab = 2),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      const SizedBox(height:16),
+      Text('اختصارات الإدارة',style:Theme.of(context).textTheme.titleLarge),
+      for(final item in [
+        (1,'إدارة المحلات',Icons.store),
+        (2,'إدارة الحسابات',Icons.people),
+        (3,'متابعة الحجوزات',Icons.calendar_month),
+        (4,'الاشتراكات والتجارب',Icons.card_membership),
+        (5,'سجل العمليات',Icons.receipt_long),
+        (6,'التقارير',Icons.bar_chart),
+      ])
+        Card(child:ListTile(onTap:()=>setState(()=>tab=item.$1),leading:Icon(item.$3,color:Theme.of(context).colorScheme.primary),title:Text(item.$2,style:const TextStyle(fontWeight:FontWeight.w800)),trailing:const Icon(Icons.chevron_left))),
     ]);
   }
   Widget shopPage()=>cardList(filtered(shops).map((s){
@@ -589,6 +891,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     final active=reservations.where((r)=>r['shopId']==s['id']&&['waiting','called','serving'].contains(r['status'])).length;
     return RecordCard(title:(s['name']??'محل بلا اسم').toString(),sub:"${s['city']??'—'} · ${s['phone']??'—'}\nID: ${s['id']}",
       status:deleted?'محذوف':(s['status']??'مغلق').toString(),icon:Icons.store,actions:[
+        ActionButton('ملف المحل',Icons.open_in_new,()=>showShopDetails(s)),
         if(!deleted)ActionButton('تعديل',Icons.edit,()=>editShop(s)),
         if(!deleted)ActionButton((s['status']=='open'?'إغلاق المحل':'فتح المحل'),Icons.store,()=>confirm('تغيير حالة المحل','هل تريد تغيير حالة المحل؟',()=>setShopStatus(s,s['status']=='open'?'closed':'open'))),
         if(!deleted)ActionButton('حذف',Icons.delete,()=>confirm('حذف المحل','سيُخفى المحل مع الاحتفاظ بسجلاته. الحجوزات النشطة: $active',()=>shopArchive(s,true)),danger:true),
@@ -599,12 +902,13 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     final id=p['id'].toString(), self=id==FirebaseAuth.instance.currentUser?.uid;
     final status=(p['platformStatus']??'active').toString(), deleted=status=='deleted', suspended=status=='suspended';
     return RecordCard(title:(p['displayName']??'حساب').toString(),sub:"${p['role']??'—'} · ${p['phoneNumber']??'—'}\nUID: $id",
-      status:deleted?'محذوف':suspended?'معلّق':'نشط',icon:Icons.person,actions:self?[]:[
-        if(!deleted)ActionButton('تعديل',Icons.edit,()=>editAccount(p)),
-        if(!deleted&&!suspended)ActionButton('تعليق',Icons.pause,()=>confirm('تعليق الحساب','سيُمنع من خدمات BARBERLY دون تعطيل Firebase.',()=>accountStatus(p,'suspended')),danger:true),
-        if(suspended)ActionButton('تفعيل',Icons.check_circle,()=>confirm('تفعيل الحساب','إعادة السماح باستخدام المنصة؟',()=>accountStatus(p,'active'))),
-        if(!deleted)ActionButton('حذف',Icons.delete,()=>confirm('حذف الحساب','حذف داخل BARBERLY فقط دون حذف مستخدم Firebase.',()=>accountStatus(p,'deleted')),danger:true),
-        if(deleted)ActionButton('استعادة',Icons.restore,()=>confirm('استعادة الحساب','إعادة الحساب إلى المنصة؟',()=>accountStatus(p,'active'))),
+      status:deleted?'محذوف':suspended?'معلّق':'نشط',icon:Icons.person,actions:[
+        ActionButton('ملف الحساب',Icons.badge_outlined,()=>showAccountDetails(p)),
+        if(!self&&!deleted)ActionButton('تعديل',Icons.edit,()=>editAccount(p)),
+        if(!self&&!deleted&&!suspended)ActionButton('تعليق',Icons.pause,()=>confirm('تعليق الحساب','سيُمنع من خدمات BARBERLY دون تعطيل Firebase.',()=>accountStatus(p,'suspended')),danger:true),
+        if(!self&&suspended)ActionButton('تفعيل',Icons.check_circle,()=>confirm('تفعيل الحساب','إعادة السماح باستخدام المنصة؟',()=>accountStatus(p,'active'))),
+        if(!self&&!deleted)ActionButton('حذف',Icons.delete,()=>confirm('حذف الحساب','حذف داخل BARBERLY فقط دون حذف مستخدم Firebase.',()=>accountStatus(p,'deleted')),danger:true),
+        if(!self&&deleted)ActionButton('استعادة',Icons.restore,()=>confirm('استعادة الحساب','إعادة الحساب إلى المنصة؟',()=>accountStatus(p,'active'))),
       ]);
   }).toList());
   Widget reservationPage()=>cardList(filtered(reservations).map((r){
@@ -635,16 +939,46 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
             : statusLabel(subscriptionStatus);
     return RecordCard(
       title:(s['name']??'محل').toString(),
-      sub:"الخطة: ${statusLabel((s['plan']??'—').toString())} · ${dateValue(rawEnd)}\n$expiryText",
+      sub:"الخطة: ${statusLabel((s['plan']??'—').toString())}\nالبداية: ${subscriptionStartDate(s)} · النهاية: ${dateValue(rawEnd)}\n$expiryText",
       status:displayStatus,
       icon:Icons.card_membership,
       actions:[ActionButton('إدارة الاشتراك',Icons.edit_calendar,()=>editSubscription(s))],
     );
   }).toList());
-  Widget auditPage()=>ListView.separated(padding:const EdgeInsets.all(12),itemCount:logs.length,separatorBuilder:(_,__)=>const SizedBox(height:7),
-    itemBuilder:(c,i){final l=logs[i];return Card(child:ListTile(leading:const Icon(Icons.history,color:forest),
-      title:Text((l['action']??'عملية').toString(),style:const TextStyle(fontWeight:FontWeight.w800)),
-      subtitle:Text("${l['targetType']??''} · ${l['targetId']??''}\n${dateValue(l['createdAt'])}"),isThreeLine:true));});
+  Widget auditPage() {
+    final visibleLogs = filtered(logs);
+    if (visibleLogs.isEmpty) {
+      return const Center(child: Text('لا توجد عمليات مطابقة لعبارة البحث.'));
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.all(12),
+      itemCount: visibleLogs.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 7),
+      itemBuilder: (context, index) {
+        final log = visibleLogs[index];
+        return Card(
+          child: ExpansionTile(
+            leading: const Icon(Icons.history, color: Color(0xFFFFB547)),
+            title: Text((log['action'] ?? 'عملية').toString(),
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: Text('${log['targetType'] ?? ''} · ${log['targetId'] ?? ''}\n${dateValue(log['createdAt'])}'),
+            childrenPadding: const EdgeInsetsDirectional.fromSTEB(18, 0, 18, 14),
+            children: [
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: SelectableText(
+                  'المنفّذ: ${log['actorUid'] ?? '—'}\n'
+                  'قبل العملية: ${log['before'] ?? '—'}\n'
+                  'بعد العملية: ${log['after'] ?? '—'}',
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget reportsPage(){
     final rated=shops.where((s)=>(s['ratingCount'] as num? ?? 0)>0).toList();
     final totalRatings=rated.fold<int>(0,(total,shop)=>total+((shop['ratingCount'] as num?)??0).toInt());
@@ -652,6 +986,19 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     final average=totalRatings==0?'—':(totalStars/totalRatings).toStringAsFixed(2);
     final completed=reservations.where((r)=>r['status']=='completed').length;
     final cancelled=reservations.where((r)=>r['status']=='cancelled').length;
+    final today = DateTime.now();
+    final firstDay = DateTime(today.year, today.month, today.day).subtract(const Duration(days: 6));
+    const weekdayNames = ['اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت', 'أحد'];
+    final activity = List.generate(7, (index) {
+      final day = firstDay.add(Duration(days: index));
+      final count = reservations.where((reservation) {
+        final raw = reservation['createdAt'];
+        final created = raw is Timestamp ? raw.toDate() : raw is DateTime ? raw : null;
+        return created != null && created.year == day.year &&
+            created.month == day.month && created.day == day.day;
+      }).length;
+      return _OwnerChartDay(label: weekdayNames[day.weekday - 1], value: count);
+    });
     return ListView(padding:const EdgeInsets.all(12),children:[
       const Text('تقارير المنصة',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
       const SizedBox(height:12),
@@ -661,6 +1008,8 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         StatCard('حجوزات مكتملة',completed.toString(),Icons.check_circle),
         StatCard('حجوزات ملغاة',cancelled.toString(),Icons.cancel),
       ]),
+      const SizedBox(height:14),
+      _OwnerActivityChart(days: activity),
       const SizedBox(height:14),
       const Text('تقييمات المحلات',style:TextStyle(fontWeight:FontWeight.w900,fontSize:16)),
       const SizedBox(height:8),
@@ -701,6 +1050,65 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     const SizedBox(height:14),FilledButton.icon(onPressed:refresh,icon:const Icon(Icons.sync),label:const Text('مزامنة البيانات')),
   ]);
   Widget cardList(List<Widget> items)=>ListView.separated(padding:const EdgeInsets.all(12),itemCount:items.length,separatorBuilder:(_,__)=>const SizedBox(height:9),itemBuilder:(c,i)=>items[i]);
+}
+
+class _OwnerChartDay {
+  const _OwnerChartDay({required this.label, required this.value});
+  final String label;
+  final int value;
+}
+
+class _OwnerActivityChart extends StatelessWidget {
+  const _OwnerActivityChart({required this.days});
+  final List<_OwnerChartDay> days;
+
+  @override
+  Widget build(BuildContext context) {
+    final peak = days.fold<int>(1, (best, day) => day.value > best ? day.value : best);
+    final primary = Theme.of(context).colorScheme.primary;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('نشاط الحجوزات — آخر 7 أيام',
+                style: TextStyle(fontWeight: FontWeight.w900)),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 126,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (final day in days)
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Text(day.value.toString(),
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 4),
+                          Container(
+                            height: day.value == 0 ? 4 : 82 * day.value / peak,
+                            width: 18,
+                            decoration: BoxDecoration(
+                              color: primary,
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(day.label, style: const TextStyle(fontSize: 10)),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class StatCard extends StatelessWidget{
