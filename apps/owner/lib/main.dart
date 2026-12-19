@@ -665,15 +665,37 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       final ref=db.collection('shops').doc(id),snap=await tx.get(ref);
       if(!snap.exists)throw Exception('المحل غير موجود.');
       final before=snap.data()!;
+      final activationTime = Timestamp.fromDate(DateTime.now());
+      final existingTrialStart = before['trialStartedAt'];
+      final existingSubscriptionStart = before['subscriptionStartedAt'];
       final after=<String,dynamic>{
-        'plan':plan,'subscriptionStatus':status,
+        'plan':plan,
+        'subscriptionStatus':status,
+        'trialStartedAt':status == 'trial'
+            ? (before['subscriptionStatus'] == 'trial' && existingTrialStart is Timestamp
+                ? existingTrialStart
+                : activationTime)
+            : existingTrialStart,
+        'subscriptionStartedAt':status == 'active'
+            ? (before['subscriptionStatus'] == 'active' && existingSubscriptionStart is Timestamp
+                ? existingSubscriptionStart
+                : activationTime)
+            : existingSubscriptionStart,
         'trialEndsAt':status=='trial'?Timestamp.fromDate(trialEnd):null,
         'subscriptionEndsAt':status=='active'?Timestamp.fromDate(subEnd):null,
       };
       tx.update(ref,{...after,'updatedAt':FieldValue.serverTimestamp(),'updatedBy':actor});
       final log=db.collection('adminAuditLogs').doc();
       tx.set(log,{'action':'subscription.update','targetType':'shop','targetId':id,'actorUid':actor,'createdAt':FieldValue.serverTimestamp(),
-        'before':{'plan':before['plan'],'subscriptionStatus':before['subscriptionStatus'],'trialEndsAt':before['trialEndsAt'],'subscriptionEndsAt':before['subscriptionEndsAt']},'after':after});
+        'before':{
+          'plan':before['plan'],
+          'subscriptionStatus':before['subscriptionStatus'],
+          'trialStartedAt':before['trialStartedAt'],
+          'trialEndsAt':before['trialEndsAt'],
+          'subscriptionStartedAt':before['subscriptionStartedAt'],
+          'subscriptionEndsAt':before['subscriptionEndsAt'],
+        },
+        'after':after});
     });
     message('تم تحديث الاشتراك.');await refresh();
   }
@@ -952,7 +974,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     final cancelled=reservations.where((r)=>r['status']=='cancelled').length;
     final today = DateTime.now();
     final firstDay = DateTime(today.year, today.month, today.day).subtract(const Duration(days: 6));
-    const dayLabels = ['اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت', 'أحد'];
+    const weekdayNames = ['اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت', 'أحد'];
     final activity = List.generate(7, (index) {
       final day = firstDay.add(Duration(days: index));
       final count = reservations.where((reservation) {
@@ -961,7 +983,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         return created != null && created.year == day.year &&
             created.month == day.month && created.day == day.day;
       }).length;
-      return _OwnerChartDay(label: dayLabels[day.weekday - 1], value: count);
+      return _OwnerChartDay(label: weekdayNames[day.weekday - 1], value: count);
     });
     return ListView(padding:const EdgeInsets.all(12),children:[
       const Text('تقارير المنصة',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
