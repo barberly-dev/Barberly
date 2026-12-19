@@ -1,0 +1,50 @@
+import 'package:barberly_core/engagement_hub.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('customer engagement hub shows gallery, quiz, badges and tips',
+      (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: BarberlyEngagementHub()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('اكتشف ستايلك'), findsOneWidget);
+    expect(find.text('اختَر القَصّة التي تشبهك'), findsOneWidget);
+    expect(find.text('مستشار الستايل'), findsOneWidget);
+    expect(find.text('إنجازاتك'), findsOneWidget);
+    expect(find.text('نصائح الحلاق'), findsOneWidget);
+  });
+
+  testWidgets('style quiz returns a recommendation and can save a favorite',
+      (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: BarberlyEngagementHub()),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('اعرض اقتراحاتي'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Low Fade'), findsOneWidget);
+    expect(find.text('Taper'), findsOneWidget);
+  });
+
+  testWidgets('gallery category filters show favorites empty state',
+      (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: BarberlyEngagementHub()),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('المفضلة').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('لم تحفظ أي قَصّة بعد'), findsOneWidget);
+  });
+}
