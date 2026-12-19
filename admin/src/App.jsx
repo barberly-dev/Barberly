@@ -122,6 +122,8 @@ export default function App(){
   completed:data.reservations.filter(x=>x.status==='completed').length,
   cancelled:data.reservations.filter(x=>['cancelled','skipped'].includes(x.status)).length,
   suspended:data.profiles.filter(x=>x.platformStatus==='suspended').length,
+  archivedAccounts:data.profiles.filter(x=>x.platformStatus==='archived').length,
+  archivedShops:data.shops.filter(x=>x.platformStatus==='archived').length,
  }),[data]);
  if(!configured)return <Setup/>;
  if(checking)return <div className="center">جارٍ التحقق من صلاحية الدخول…</div>;
@@ -153,6 +155,7 @@ export default function App(){
       <Metric icon={Activity} title="الأدوار النشطة" value={stats.active} note="انتظار ونداء وخدمة"/>
       <Metric icon={CalendarDays} title="الحجوزات المحملة" value={stats.completed+stats.cancelled+stats.active} note={stats.completed+' مكتمل · '+stats.cancelled+' ملغى/غائب'}/>
       <Metric icon={ShieldCheck} title="الحسابات المعلقة" value={stats.suspended} note="تعليق داخل BARBERLY"/>
+      <Metric icon={Database} title="السجلات المؤرشفة" value={stats.archivedAccounts+stats.archivedShops} note={stats.archivedAccounts+' حساب · '+stats.archivedShops+' محل · قابلة للاستعادة'}/>
      </div>
      <div className="grid-two"><div className="panel"><div className="panel-head"><div><h3>توزيع الحسابات</h3><p>ضمن السجلات المحملة</p></div></div><Bar label="الحلاقون" value={stats.barbers} total={Math.max(stats.users,1)}/><Bar label="الزبائن" value={stats.customers} total={Math.max(stats.users,1)}/></div>
       <div className="panel"><div className="panel-head"><div><h3>حالة المحلات</h3><p>حالة التشغيل الحالية</p></div></div><Bar label="مفتوح" value={stats.open} total={Math.max(stats.shops,1)}/><Bar label="مغلق / استراحة" value={stats.shops-stats.open} total={Math.max(stats.shops,1)}/></div></div>
