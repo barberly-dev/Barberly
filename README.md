@@ -1,38 +1,47 @@
 # BARBERLY
 
-Arabic-first queue and appointment management for barbershops.
+Arabic-first queue and appointment management for independent barbers.
 
 ## Applications
 
-- Customer Android app: email/password sign-in with verified email, private QR invitation, reservation creation, live reservation status and cancellation.
-- Barber Android app: shop creation, live queue management, walk-in entry, one-time customer invitation QR, and shop open/closed control.
-- Backend: Firebase Authentication and Cloud Firestore with Spark-compatible client transactions and strict Firestore Security Rules.
+- **Barber Android app:** one barber owns one shop account, manages its queue, adds walk-in customers, issues private customer invitations, and controls shop availability.
+- **Customer Android app:** joins one shop through the barber's private, expiring QR invitation, books a queue turn, follows live status, and cancels an eligible reservation.
+- **Owner web dashboard:** manages platform accounts, shops, reservations, and barber subscription status.
 
-There is no public shop directory or map. A customer can join only with a time-limited, single-use invitation issued by the barber.
+## Approved product rules
 
-## Repository
+- Each barber operates and purchases their own BARBERLY subscription separately. There is no multi-barber/staff management inside one shop account.
+- Customers use BARBERLY for free; only the barber/shop owner has a 14-day trial followed by monthly or yearly plans.
+- Sign-in accepts an Algerian phone number or email address plus a password. Email verification and SMS verification are not required. Phone-number ownership is not proven by password login; the barber checks the customer in person before accepting the private invitation.
+- Shop discovery is private/manual only. There is no public directory, city search, map, or open discovery.
+- Suspending an account blocks BARBERLY features; it does not disable the user's Firebase Authentication identity.
+- Ratings are intended to be available only to customers linked to the same shop. Repeat-customer visit history is intended for the barber/shop owner, not a platform-wide marketing analytics system.
 
-- apps/customer — customer Flutter app.
-- apps/barber — barber Flutter app.
-- packages/barberly_core — shared UI and Firebase client integration.
-- functions — legacy callable backend retained for emulator tests and future migration; not used by the current Spark-first Android production path.
-- firebase — Firestore security rules.
-- docs — architecture and setup notes.
+## Repository layout
 
-## Configure Firebase
+- `apps/barber` — barber Flutter app.
+- `apps/customer` — customer Flutter app.
+- `packages/barberly_core` — shared app UI, Firebase integration, and queue operations.
+- `firebase/firestore.rules` — production Firestore security rules.
+- `firebase/firestore.indexes.json` — required Firestore indexes.
+- `admin` — owner-only React dashboard.
+- `functions` — retained legacy backend and emulator/security tests; Cloud Functions are not part of the current Spark-first production path.
 
-Follow docs/FIREBASE_SETUP.md. The Android Release APK workflow requires the Firebase API key, numeric Sender ID and matching Android App ID for each app. It validates that both App IDs belong to the configured BARBERLY project and fails closed before building if configuration is missing or mismatched; it does not produce nonfunctional APK artifacts.
+## Firebase project
 
-## Build
+The existing Firebase project is `barberly-1f089` in `europe-west1` on the Spark plan. Do not create a replacement project, enable billing, or deploy Cloud Functions as part of ordinary BARBERLY development.
 
-GitHub Actions validates Dart formatter parsing without modifying source, runs Flutter analysis and tests plus Cloud Functions emulator/security tests, then creates one optimized universal Release APK for each application. Firebase deployment is not part of CI. Each APK artifact is a single APK that supports the Android ABIs included by the Flutter build.
+## Current published Android version
 
-## In-app Android updates
+BARBERLY **2.0.1 (build 10)** is published for both apps. Each application is distributed as one signed universal APK. The release workflow verified package identity, SHA-256, signing certificate, and update compatibility with 2.0.0.
 
-Both apps read public JSON release manifests from `boufatis-school-pass/BARBERLY-Updates`,
-validate the application ID and version, download over HTTPS, verify the APK SHA-256,
-then open Android's installer for explicit confirmation. Manifest requests use cache-busting
-to avoid stale CDN copies. See `docs/APP_UPDATES.md` for the publishing and device-test process.
+- [BARBERLY 2.0.1 release](https://github.com/barberly-dev/BARBERLY-Updates/releases/tag/V2.0.1)
+- [Owner dashboard](https://barberly-1f089.web.app/)
 
-The public manifest must stay disabled until its exact APK binary is uploaded and its
-checksum and direct download URL are verified.
+## Notifications
+
+The current queue notifications use local notifications driven by Firestore listeners while the relevant app process is active. They are not guaranteed after the app is terminated. Reliable immediate push delivery needs a trusted server-side sender; no such Cloud Functions deployment is enabled.
+
+## Development and release safety
+
+Pull requests and CI may validate source code and tests. Production Hosting deployment and Android build/release publication are currently paused by explicit repository workflow guards. Do not remove those guards or publish a new version without a separate production authorization.

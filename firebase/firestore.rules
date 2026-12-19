@@ -81,6 +81,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/shops/$(shopId)/reservations/$(reservationId);
     }
 
+    function reviewPath(shopId, reservationId) {
+      return /databases/$(database)/documents/shops/$(shopId)/reviews/$(reservationId);
+    }
+
     function metaPath(shopId) {
       return /databases/$(database)/documents/shops/$(shopId)/meta/queue;
     }
@@ -96,6 +100,39 @@ service cloud.firestore {
     function isStaff(shopId) {
       return isMember(shopId) &&
         get(memberPath(shopId, request.auth.uid)).data.role in ['owner', 'staff'];
+    }
+
+    // A customer can change the shop rating aggregate only in the same atomic
+    // write that creates a review for their own completed reservation.
+    function validRatingAggregateUpdate(shopId) {
+      let reviewId = request.resource.data.lastRatedReservationId;
+      let reviewRef = reviewPath(shopId, reviewId);
+      let review = getAfter(reviewRef).data;
+      let reservation = get(reservationPath(shopId, reviewId)).data;
+      let oldCount = 'ratingCount' in resource.data ? resource.data.ratingCount : 0;
+      let oldTotal = 'ratingTotal' in resource.data ? resource.data.ratingTotal : 0;
+      return isMember(shopId)
+        && get(profilePath(request.auth.uid)).data.role == 'customer'
+        && get(profilePath(request.auth.uid)).data.shopId == shopId
+        && reviewId is string
+        && !exists(reviewRef)
+        && review.customerId == request.auth.uid
+        && review.reservationId == reviewId
+        && review.rating is int
+        && review.rating >= 1
+        && review.rating <= 5
+        && review.createdAt == request.time
+        && reservation.customerId == request.auth.uid
+        && reservation.status == 'completed'
+        && oldCount is int
+        && oldTotal is int
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'ratingCount', 'ratingTotal', 'lastRatedReservationId', 'updatedAt'
+        ])
+        && request.resource.data.ratingCount == oldCount + 1
+        && request.resource.data.ratingTotal == oldTotal + review.rating
+        && request.resource.data.lastRatedReservationId == reviewId
+        && request.resource.data.updatedAt == request.time;
     }
 
     function validProfile(uid) {
@@ -313,7 +350,7 @@ service cloud.firestore {
             || request.resource.data.subscriptionStatus in ['expired', 'cancelled']
           )
         )
-      );
+      ) || validRatingAggregateUpdate(shopId);
       allow delete: if false;
 
       match /members/{memberId} {
@@ -426,11 +463,39 @@ service cloud.firestore {
             || getAfter(reservationPath(shopId, reservationId)).data.customerId == request.auth.uid);
       }
 
+      match /reviews/{reviewId} {
+        // Ratings are visible only to customers and the barber linked to this shop.
+        allow get, list: if isMember(shopId);
+        allow create: if isMember(shopId)
+          && get(profilePath(request.auth.uid)).data.role == 'customer'
+          && get(profilePath(request.auth.uid)).data.shopId == shopId
+          && request.resource.data.keys().hasOnly([
+            'reservationId', 'customerId', 'rating', 'createdAt'
+          ])
+          && request.resource.data.reservationId == reviewId
+          && request.resource.data.customerId == request.auth.uid
+          && request.resource.data.rating is int
+          && request.resource.data.rating >= 1
+          && request.resource.data.rating <= 5
+          && request.resource.data.createdAt == request.time
+          && get(reservationPath(shopId, reviewId)).data.customerId == request.auth.uid
+          && get(reservationPath(shopId, reviewId)).data.status == 'completed'
+          && getAfter(shopPath(shopId)).data.ratingCount
+            == (('ratingCount' in get(shopPath(shopId)).data)
+              ? get(shopPath(shopId)).data.ratingCount : 0) + 1
+          && getAfter(shopPath(shopId)).data.ratingTotal
+            == (('ratingTotal' in get(shopPath(shopId)).data)
+              ? get(shopPath(shopId)).data.ratingTotal : 0) + request.resource.data.rating
+          && getAfter(shopPath(shopId)).data.lastRatedReservationId == reviewId;
+        allow update, delete: if false;
+      }
+
       match /reservations/{reservationId} {
         allow get: if isStaff(shopId)
           || (platformUser() && resource.data.customerId == request.auth.uid)
           || isAdmin();
-        allow list: if isStaff(shopId) || isAdmin();
+        allow list: if isStaff(shopId) || isAdmin()
+          || (platformUser() && resource.data.customerId == request.auth.uid);
         allow create: if platformUser()
           && request.resource.data.shopId == shopId
           && request.resource.data.status == 'waiting'
