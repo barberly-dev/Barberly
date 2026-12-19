@@ -3252,13 +3252,18 @@ class _QueueTab extends StatelessWidget {
             ]),
             if (waitingCount > 0) ...[
               const SizedBox(height: 14),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
+              SizedBox(
+                width: double.infinity,
                 child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(60),
+                    textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
                   onPressed: open
                       ? () => _change(context, nextWaiting.first.id, 'called')
                       : null,
-                  icon: const Icon(Icons.notifications_active_rounded),
+                  icon: const Icon(Icons.notifications_active_rounded, size: 25),
                   label: const Text('نادِ الدور التالي'),
                 ),
               ),
@@ -3321,7 +3326,7 @@ class _QueueTab extends StatelessWidget {
                               _isValidAlgerianPhone(
                                   data['customerPhone'] as String? ?? ''))
                             _SmallAction(
-                                label: 'سجل الزبون',
+                                label: 'ملف الزبون',
                                 icon: Icons.history_rounded,
                                 onPressed: () => _showCustomerVisitHistory(
                                     context, shopId, data)),
@@ -3431,6 +3436,15 @@ class _BarberStatsTab extends StatelessWidget {
         final activeNow = records
             .where((doc) => activeReservationStatuses.contains(doc.data()['status']))
             .length;
+        final weeklyValues = List.generate(7, (index) {
+          final day = weekStart.add(Duration(days: index));
+          return weekRecords.where((doc) {
+            final created = _dateOf(doc.data()['createdAt']);
+            return created != null && created.year == day.year &&
+                created.month == day.month && created.day == day.day;
+          }).length;
+        });
+        const weeklyLabels = ['اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت', 'أحد'];
         final recentCompleted = sortCompletedReservationRecords(
           records.map((doc) => doc.data()),
         ).take(10).toList();
@@ -3475,6 +3489,8 @@ class _BarberStatsTab extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 14),
+            _BarberWeeklyActivityChart(values: weeklyValues, labels: weeklyLabels),
             const SizedBox(height: 14),
             Card(
               child: Padding(
@@ -3538,6 +3554,63 @@ class _BarberStatsTab extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _BarberWeeklyActivityChart extends StatelessWidget {
+  const _BarberWeeklyActivityChart({
+    required this.values,
+    required this.labels,
+  });
+
+  final List<int> values;
+  final List<String> labels;
+
+  @override
+  Widget build(BuildContext context) {
+    final peak = values.fold<int>(1, (best, value) => value > best ? value : best);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('الحجوزات حسب أيام الأسبوع',
+                style: TextStyle(fontWeight: FontWeight.w900)),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 124,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var index = 0; index < values.length; index++)
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Text(values[index].toString(),
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 4),
+                          Container(
+                            height: values[index] == 0 ? 4 : 80 * values[index] / peak,
+                            width: 18,
+                            decoration: BoxDecoration(
+                              color: _gold,
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(labels[index], style: const TextStyle(fontSize: 10)),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
