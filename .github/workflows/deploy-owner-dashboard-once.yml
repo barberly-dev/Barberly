@@ -5,6 +5,12 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/deploy-owner-dashboard-once.yml'
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type DEPLOY BARBERLY HOSTING ONLY to authorize Hosting deployment'
+        required: true
+        type: string
 
 permissions:
   contents: read
