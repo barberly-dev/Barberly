@@ -3444,7 +3444,11 @@ class _BarberStatsTab extends StatelessWidget {
                 created.month == day.month && created.day == day.day;
           }).length;
         });
-        const weeklyLabels = ['اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت', 'أحد'];
+        const weekdayNames = ['اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت', 'أحد'];
+        final weeklyLabels = List.generate(7, (index) {
+          final day = weekStart.add(Duration(days: index));
+          return weekdayNames[day.weekday - 1];
+        });
         final recentCompleted = sortCompletedReservationRecords(
           records.map((doc) => doc.data()),
         ).take(10).toList();
