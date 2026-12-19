@@ -290,9 +290,6 @@ service cloud.firestore {
         && request.resource.data.subscriptionStatus == 'trial'
         && request.resource.data.plan == 'free'
         && request.resource.data.trialStartedAt == request.time
-        && request.resource.data.ratingCount == 0
-        && request.resource.data.ratingTotal == 0
-        && request.resource.data.lastRatedReservationId == null
         && request.resource.data.name is string
         && request.resource.data.city is string
         && getAfter(memberPath(shopId, request.auth.uid)).data.role == 'owner'
