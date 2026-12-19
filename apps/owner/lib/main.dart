@@ -78,21 +78,12 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       ..loadRequest(Uri.parse(ownerDashboardUri));
   }
 
-  Future<bool> _handleBack() async {
-    if (await _controller.canGoBack()) {
-      await _controller.goBack();
-      return false;
-    }
-    return true;
-  }
-
   @override
   Widget build(BuildContext context) => PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, result) async {
-          if (!didPop && !await _handleBack() && mounted) return;
-          if (!didPop && mounted && !await _controller.canGoBack()) {
-            // Keep the owner session open at the dashboard root.
+          if (!didPop && await _controller.canGoBack()) {
+            await _controller.goBack();
           }
         },
         child: Scaffold(
