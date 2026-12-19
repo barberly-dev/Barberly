@@ -193,8 +193,10 @@ jobs:
           PY
           fi
           python3 "../../.github/scripts/enable_android_desugaring.py" android/app
-          python3 "../../.github/scripts/generate-notification-sound.py" android/app/src/main/res/raw/barber_call.wav
-          python3 "../../.github/scripts/configure_apk_installer.py" android/app/src/main/AndroidManifest.xml
+          if [[ "$APP" != "owner" ]]; then
+            python3 "../../.github/scripts/generate-notification-sound.py" android/app/src/main/res/raw/barber_call.wav
+            python3 "../../.github/scripts/configure_apk_installer.py" android/app/src/main/AndroidManifest.xml
+          fi
           printf '\norg.gradle.daemon=false\norg.gradle.parallel=false\norg.gradle.workers.max=2\n' >> android/gradle.properties
 
       - name: Configure stable Android signing
