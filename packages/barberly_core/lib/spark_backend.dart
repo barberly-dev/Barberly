@@ -120,6 +120,9 @@ class SparkBackend {
         'trialStartedAt': FieldValue.serverTimestamp(),
         'queueCapacity': 25,
         'averageServiceMinutes': 20,
+        'ratingCount': 0,
+        'ratingTotal': 0,
+        'lastRatedReservationId': null,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -532,6 +535,58 @@ class SparkBackend {
           'updatedAt': FieldValue.serverTimestamp(),
         });
       }
+    });
+  }
+
+  /// Allows a customer to rate only their own completed reservation once.
+  /// The review and shop aggregate are committed atomically under Firestore rules.
+  static Future<void> submitRating({
+    required String uid,
+    required String shopId,
+    required String reservationId,
+    required int rating,
+  }) async {
+    if (rating < 1 || rating > 5) {
+      throw StateError('التقييم يجب أن يكون بين نجمة واحدة وخمس نجوم.');
+    }
+    final shopRef = _db.collection('shops').doc(shopId);
+    final reservationRef =
+        shopRef.collection('reservations').doc(reservationId);
+    final reviewRef = shopRef.collection('reviews').doc(reservationId);
+
+    await _db.runTransaction((tx) async {
+      final shop = await tx.get(shopRef);
+      final reservation = await tx.get(reservationRef);
+      final existingReview = await tx.get(reviewRef);
+      if (!shop.exists || !reservation.exists) {
+        throw StateError('المحل أو الحجز غير موجود.');
+      }
+      final reservationData = reservation.data()!;
+      if (reservationData['customerId'] != uid ||
+          reservationData['status'] != 'completed') {
+        throw StateError('يمكنك تقييم خدمتك المكتملة فقط.');
+      }
+      if (existingReview.exists) {
+        throw StateError('سبق لك تقييم هذه الخدمة.');
+      }
+      final shopData = shop.data()!;
+      final rawCount = shopData['ratingCount'] ?? 0;
+      final rawTotal = shopData['ratingTotal'] ?? 0;
+      if (rawCount is! int || rawTotal is! int || rawCount < 0 || rawTotal < 0) {
+        throw StateError('ملخص التقييمات غير صالح. تواصل مع الدعم.');
+      }
+      tx.set(reviewRef, {
+        'reservationId': reservationId,
+        'customerId': uid,
+        'rating': rating,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      tx.update(shopRef, {
+        'ratingCount': rawCount + 1,
+        'ratingTotal': rawTotal + rating,
+        'lastRatedReservationId': reservationId,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
     });
   }
 
