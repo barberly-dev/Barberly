@@ -433,7 +433,10 @@ jobs:
           source = manifest.read_text(encoding="utf-8")
           permission = '<uses-permission android:name="android.permission.INTERNET" />'
           if "android.permission.INTERNET" not in source:
-              source = source.replace(">", ">\\n    " + permission, 1)
+              manifest_end = source.find(">", source.find("<manifest"))
+              if manifest_end < 0:
+                  raise SystemExit("Android manifest opening tag is malformed.")
+              source = source[:manifest_end + 1] + "\\n    " + permission + source[manifest_end + 1:]
           source = source.replace('android:label="barberly_owner"', 'android:label="BARBERLY Owner"')
           manifest.write_text(source, encoding="utf-8")
           PY
