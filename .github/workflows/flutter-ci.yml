@@ -427,6 +427,16 @@ jobs:
         run: |
           flutter config --jdk-dir "$JAVA_HOME"
           flutter create --platforms=android --org com.barberly --project-name barberly_owner .
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          source = manifest.read_text(encoding="utf-8")
+          permission = '<uses-permission android:name="android.permission.INTERNET" />'
+          if "android.permission.INTERNET" not in source:
+              source = source.replace(">", ">\\n    " + permission, 1)
+          source = source.replace('android:label="barberly_owner"', 'android:label="BARBERLY Owner"')
+          manifest.write_text(source, encoding="utf-8")
+          PY
       - name: Require stable release signing
         if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
         env:
