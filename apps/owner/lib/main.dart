@@ -593,6 +593,10 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     final liveShops=shops.where((s)=>(s['platformStatus']??'active')!='deleted').length;
     final liveProfiles=profiles.where((p)=>(p['platformStatus']??'active')=='active').length;
     final queue=reservations.where((r)=>['waiting','called','serving'].contains(r['status'])).length;
+    final activeSubscriptions=shops.where((s)=>s['subscriptionStatus']=='active').length;
+    final trialSubscriptions=shops.where((s)=>s['subscriptionStatus']=='trial').length;
+    final expiredSubscriptions=shops.where((s)=>s['subscriptionStatus']=='expired').length;
+    final suspendedProfiles=profiles.where((p)=>p['platformStatus']=='suspended').length;
     return ListView(padding:const EdgeInsets.all(14),children:[
       Container(
         padding: const EdgeInsets.all(24),
@@ -632,15 +636,34 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         ),
       ),
       const SizedBox(height:14),
-      GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:MediaQuery.sizeOf(context).width>600?4:2,
-        crossAxisSpacing:9,mainAxisSpacing:9,childAspectRatio:1.5,children:[
+      GridView.count(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        crossAxisCount: MediaQuery.sizeOf(context).width > 900 ? 4 : 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 1.45,
+        children: [
           StatCard('المحلات النشطة',liveShops.toString(),Icons.store),
           StatCard('الحسابات النشطة',liveProfiles.toString(),Icons.people),
           StatCard('الطابور الحالي',queue.toString(),Icons.groups),
           StatCard('الحجوزات الكلية',reservations.length.toString(),Icons.calendar_month),
-        ]),
-      const SizedBox(height:16),const Text('اختصارات الإدارة',style:TextStyle(fontWeight:FontWeight.w900,fontSize:17)),
-      for(final item in [(1,'إدارة المحلات',Icons.store),(2,'إدارة الحسابات',Icons.people),(3,'متابعة الحجوزات',Icons.calendar_month),(5,'سجل العمليات',Icons.receipt_long)])
+          StatCard('اشتراكات نشطة',activeSubscriptions.toString(),Icons.verified_rounded),
+          StatCard('فترات تجريبية',trialSubscriptions.toString(),Icons.hourglass_top_rounded),
+          StatCard('اشتراكات منتهية',expiredSubscriptions.toString(),Icons.event_busy_rounded),
+          StatCard('حسابات معلّقة',suspendedProfiles.toString(),Icons.pause_circle_outline_rounded),
+        ],
+      ),
+      const SizedBox(height:16),
+      Text('اختصارات الإدارة',style:Theme.of(context).textTheme.titleLarge),
+      for(final item in [
+        (1,'إدارة المحلات',Icons.store),
+        (2,'إدارة الحسابات',Icons.people),
+        (3,'متابعة الحجوزات',Icons.calendar_month),
+        (4,'الاشتراكات والتجارب',Icons.card_membership),
+        (5,'سجل العمليات',Icons.receipt_long),
+        (6,'التقارير',Icons.bar_chart),
+      ])
         Card(child:ListTile(onTap:()=>setState(()=>tab=item.$1),leading:Icon(item.$3,color:Theme.of(context).colorScheme.primary),title:Text(item.$2,style:const TextStyle(fontWeight:FontWeight.w800)),trailing:const Icon(Icons.chevron_left))),
     ]);
   }
