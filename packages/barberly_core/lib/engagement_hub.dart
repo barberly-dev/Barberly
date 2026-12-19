@@ -305,8 +305,14 @@ class _BarberlyEngagementHubState extends State<BarberlyEngagementHub> {
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 10, 10, 11),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(style.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w900)),
+              Row(children: [
+                Expanded(
+                  child: Text(style.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w900)),
+                ),
+                const SizedBox(width: 4),
+                Icon(style.icon, size: 15, color: Theme.of(context).colorScheme.secondary),
+              ]),
               const SizedBox(height: 3),
               Text(style.description, maxLines: 2, overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11)),
