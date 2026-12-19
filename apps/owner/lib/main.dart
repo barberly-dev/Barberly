@@ -493,11 +493,27 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       status:statusLabel(status),icon:Icons.confirmation_number,
       actions:[for(final next in options)ActionButton(statusLabel(next),Icons.sync,()=>confirm('تغيير حالة الحجز','تغيير الحالة إلى ${statusLabel(next)}؟',()=>reservationTransition(r,next)))]);
   }).toList());
-  Widget subscriptionPage()=>cardList(filtered(shops).map((s)=>RecordCard(
-    title:(s['name']??'محل').toString(),sub:"الخطة: ${statusLabel((s['plan']??'—').toString())} · نهاية الاشتراك: ${dateValue(s['subscriptionEndsAt']??s['trialEndsAt'])}",
-    status:statusLabel((s['subscriptionStatus']??'غير محدد').toString()),icon:Icons.card_membership,
-    actions:[ActionButton('إدارة الاشتراك',Icons.edit_calendar,()=>editSubscription(s))],
-  )).toList());
+  Widget subscriptionPage()=>cardList(filtered(shops).map((s) {
+    final subscriptionStatus=(s['subscriptionStatus']??'غير محدد').toString();
+    final rawEnd=s['subscriptionEndsAt']??s['trialEndsAt'];
+    final end=rawEnd is Timestamp?rawEnd.toDate():null;
+    final daysLeft=end?.difference(DateTime.now()).inDays;
+    final nearExpiry=(subscriptionStatus=='active'||subscriptionStatus=='trial')
+        &&daysLeft!=null&&daysLeft>=0&&daysLeft<=7;
+    final expiryText=daysLeft==null
+        ? 'لا يوجد تاريخ انتهاء محدد'
+        : daysLeft<0
+            ? 'انتهى منذ ${daysLeft.abs()} يوم'
+            : 'متبقي ${daysLeft} يوم';
+    final displayStatus=nearExpiry?'قريب الانتهاء':statusLabel(subscriptionStatus);
+    return RecordCard(
+      title:(s['name']??'محل').toString(),
+      sub:"الخطة: ${statusLabel((s['plan']??'—').toString())} · ${dateValue(rawEnd)}\n$expiryText",
+      status:displayStatus,
+      icon:Icons.card_membership,
+      actions:[ActionButton('إدارة الاشتراك',Icons.edit_calendar,()=>editSubscription(s))],
+    );
+  }).toList());
   Widget auditPage()=>ListView.separated(padding:const EdgeInsets.all(12),itemCount:logs.length,separatorBuilder:(_,__)=>const SizedBox(height:7),
     itemBuilder:(c,i){final l=logs[i];return Card(child:ListTile(leading:const Icon(Icons.history,color:forest),
       title:Text((l['action']??'عملية').toString(),style:const TextStyle(fontWeight:FontWeight.w800)),
