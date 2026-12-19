@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   deploy-owner-dashboard:
-    if: ${{ contains(github.event.head_commit.message, '[deploy-owner-dashboard-once]') }}
+    if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-owner-dashboard-once]')) || (github.event_name == 'workflow_dispatch' && inputs.confirm == 'DEPLOY BARBERLY HOSTING ONLY') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
