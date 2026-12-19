@@ -50,7 +50,9 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       ..setBackgroundColor(const Color(0xFFF3F6F3))
       ..setNavigationDelegate(NavigationDelegate(
         onProgress: (value) {
-          if (mounted) setState(() => _progress = value);
+          if (mounted) {
+            setState(() => _progress = value);
+          }
         },
         onPageStarted: (_) {
           if (mounted) setState(() {
