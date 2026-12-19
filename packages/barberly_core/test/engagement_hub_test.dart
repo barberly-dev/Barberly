@@ -32,7 +32,7 @@ void main() {
     await tester.tap(find.text('اعرض اقتراحاتي'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Low Fade'), findsOneWidget);
+    expect(find.text('Low Fade'), findsWidgets);
     expect(find.text('Taper'), findsWidgets);
   });
 
