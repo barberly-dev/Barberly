@@ -1697,7 +1697,7 @@ class _CustomerJoinPage extends StatelessWidget {
             const Text(
               'تربط بحلاقك في ثلاث خطوات بسيطة:',
               textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.w700),
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 14),
             const _CustomerOnboardingStep(
