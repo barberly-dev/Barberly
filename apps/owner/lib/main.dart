@@ -18,7 +18,8 @@ final ValueNotifier<ThemeMode> _ownerThemeMode = ValueNotifier<ThemeMode>(ThemeM
 Future<void> _loadOwnerTheme() async {
   try {
     final preferences = await SharedPreferences.getInstance();
-    _ownerThemeMode.value = preferences.getString(_ownerThemePreferenceKey) == 'dark'
+    final savedMode = preferences.getString(_ownerThemePreferenceKey) ?? 'dark';
+    _ownerThemeMode.value = savedMode == 'dark'
         ? ThemeMode.dark
         : ThemeMode.light;
   } catch (_) {
@@ -320,9 +321,23 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       final s = result[1].docs.map((d) => {'id':d.id,...d.data()}).toList();
       final l = result[2].docs.map((d) => {'id':d.id,...d.data()}).toList();
       final q = <Map<String,dynamic>>[];
-      for (final shop in s) {
-        final docs = await db.collection('shops').doc(shop['id']).collection('reservations').get();
-        for (final d in docs.docs) { q.add({'id':d.id,'shopId':shop['id'],'shopName':shop['name']??'—',...d.data()}); }
+      // Keep Firestore reads bounded while avoiding one network round-trip per shop.
+      for (var offset = 0; offset < s.length; offset += 5) {
+        final batch = s.skip(offset).take(5).toList();
+        final reservationGroups = await Future.wait(batch.map((shop) async {
+          final docs = await db
+              .collection('shops')
+              .doc(shop['id'])
+              .collection('reservations')
+              .get();
+          return docs.docs.map((d) => {
+            'id': d.id,
+            'shopId': shop['id'],
+            'shopName': shop['name'] ?? '—',
+            ...d.data(),
+          }).toList();
+        }));
+        q.addAll(reservationGroups.expand((group) => group));
       }
       if (!mounted) return;
       setState(() { profiles=p; shops=s; logs=l; reservations=q; loading=false; });
