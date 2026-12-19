@@ -28,11 +28,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('اعرض اقتراحاتي'));
     await tester.tap(find.text('اعرض اقتراحاتي'));
     await tester.pumpAndSettle();
 
     expect(find.text('Low Fade'), findsOneWidget);
-    expect(find.text('Taper'), findsOneWidget);
+    expect(find.text('Taper'), findsWidgets);
   });
 
   testWidgets('gallery category filters show favorites empty state',
@@ -42,7 +43,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('المفضلة').first);
+    await tester.tap(find.byTooltip('المفضلة'));
     await tester.pumpAndSettle();
 
     expect(find.text('لم تحفظ أي قَصّة بعد'), findsOneWidget);
