@@ -96,6 +96,24 @@ async function updateAccount({ db, actorUid, payload, suspended }) {
   });
 }
 
+async function setArchived({ db, actorUid, payload, targetType, archived }) {
+  const id = requireText(targetType === 'account' ? payload.uid : payload.shopId, targetType === 'account' ? 'معرّف الحساب' : 'معرّف المحل', 1, 160);
+  if (targetType === 'account' && id === actorUid) throw new Error('لا يمكن أرشفة حساب المالك.');
+  const ref = doc(db, targetType === 'account' ? 'profiles' : 'shops', id);
+  const logRef = auditRef(db);
+  await runTransaction(db, async (tx) => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists()) throw new Error('السجل غير موجود.');
+    const beforeData = snapshot.data(), beforeStatus = beforeData.platformStatus || 'active';
+    if (archived && beforeStatus === 'archived') throw new Error('السجل مؤرشف بالفعل.');
+    if (!archived && beforeStatus !== 'archived') throw new Error('السجل غير مؤرشف.');
+    const changes = { platformStatus: archived ? 'archived' : 'active', updatedAt: serverTimestamp() };
+    if (targetType === 'shop') changes.updatedBy = actorUid;
+    tx.update(ref, changes);
+    writeAudit(tx, logRef, actorUid, targetType + (archived ? '.archive' : '.restore'), targetType, id, { platformStatus: beforeStatus }, { platformStatus: changes.platformStatus });
+  });
+}
+
 async function updateSubscription({ db, actorUid, payload }) {
   const shopId = requireText(payload.shopId, 'معرّف المحل', 1, 160);
   if (!['free', 'monthly', 'yearly'].includes(payload.plan)) throw new Error('الخطة غير صالحة.');
@@ -226,6 +244,14 @@ export async function performOwnerAction({ db, actorUid, name, payload }) {
       return updateAccount({ db, actorUid, payload, suspended: Boolean(payload.suspended) });
     case 'adminUpdateSubscription':
       return updateSubscription({ db, actorUid, payload });
+    case 'adminArchiveAccount':
+      return setArchived({ db, actorUid, payload, targetType: 'account', archived: true });
+    case 'adminRestoreAccount':
+      return setArchived({ db, actorUid, payload, targetType: 'account', archived: false });
+    case 'adminArchiveShop':
+      return setArchived({ db, actorUid, payload, targetType: 'shop', archived: true });
+    case 'adminRestoreShop':
+      return setArchived({ db, actorUid, payload, targetType: 'shop', archived: false });
     case 'adminTransitionReservation':
       return transitionReservation({ db, actorUid, payload });
     default:
