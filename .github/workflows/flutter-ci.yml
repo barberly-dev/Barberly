@@ -47,6 +47,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: barberly-gradle-${{ runner.os }}-flutter-3.38.5-v1
+          restore-keys: |
+            barberly-gradle-${{ runner.os }}-
       - name: Configure Java and Android scanner size
         run: |
           flutter config --jdk-dir "$JAVA_HOME"
@@ -174,7 +183,7 @@ jobs:
           FIREBASE_PROJECT_ID: ${{ steps.firebase_config.outputs.project_id }}
           FIREBASE_CUSTOMER_APP_ID: ${{ steps.firebase_config.outputs.app_id }}
         run: |
-          flutter build apk --release --tree-shake-icons \
+          flutter build apk --release --target-platform android-arm,android-arm64 --tree-shake-icons \
             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
             --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
@@ -207,6 +216,7 @@ jobs:
           retention-days: 14
 
   barber:
+    needs: customer # Serialize Android Gradle builds to avoid Maven Central throttling.
     name: Barber release APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -227,6 +237,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: barberly-gradle-${{ runner.os }}-flutter-3.38.5-v1
+          restore-keys: |
+            barberly-gradle-${{ runner.os }}-
       - name: Configure Java
         run: |
           flutter config --jdk-dir "$JAVA_HOME"
@@ -351,7 +370,7 @@ jobs:
           FIREBASE_PROJECT_ID: ${{ steps.firebase_config.outputs.project_id }}
           FIREBASE_BARBER_APP_ID: ${{ steps.firebase_config.outputs.app_id }}
         run: |
-          flutter build apk --release --tree-shake-icons \
+          flutter build apk --release --target-platform android-arm,android-arm64 --tree-shake-icons \
             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
             --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
