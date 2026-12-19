@@ -3479,7 +3479,7 @@ class _BarberStatsTab extends StatelessWidget {
                     ),
                     title: Text(
                       (record['customerName'] as String?)?.trim().isNotEmpty == true
-                          ? doc.data()['customerName'] as String
+                          ? record['customerName'] as String
                           : 'زبون',
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
