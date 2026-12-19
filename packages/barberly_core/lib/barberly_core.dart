@@ -492,9 +492,9 @@ class _InfoCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(color: _ink, fontWeight: FontWeight.w900, fontSize: 14)),
+              Text(title, style: TextStyle(color: _ink, fontWeight: FontWeight.w900, fontSize: 14)),
               const SizedBox(height: 5),
-              Text(body, style: const TextStyle(fontSize: 12, color: _muted, height: 1.5)),
+              Text(body, style: TextStyle(fontSize: 12, color: _muted, height: 1.5)),
             ],
           ),
         ),
@@ -1332,7 +1332,7 @@ class _EmailAuthPageState extends State<_EmailAuthPage> {
                           ? 'سيُستخدم هذا الرقم للدخول والتواصل. لا نطلب رمز SMS أو تأكيد بريد.'
                           : 'رقم الهاتف مطلوب للتواصل فقط. لا نطلب رمز SMS أو تأكيد بريد.',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 11, color: _muted),
+                      style: TextStyle(fontSize: 11, color: _muted),
                     ),
                   ],
                   const SizedBox(height: 18),
@@ -1725,7 +1725,7 @@ class _CustomerJoinPage extends StatelessWidget {
                 'مرحبا بيك، ' +
                     (user.displayName ?? 'زبون BARBERLY'),
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 11, color: _muted)),
+                style: TextStyle(fontSize: 11, color: _muted)),
           ]),
         )),
       );
@@ -1936,7 +1936,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                                 color: _muted, fontWeight: FontWeight.w700)),
                         const SizedBox(height: 5),
                         Text(reservation['queueNumber'].toString(),
-                            style: const TextStyle(
+                            style: TextStyle(
                                 color: _ink,
                                 fontSize: 54,
                                 fontWeight: FontWeight.w900)),
@@ -2187,7 +2187,7 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
               const Text('BARBERLY',
                   style: TextStyle(fontSize: 16, letterSpacing: 1.4)),
               Text(shopName,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 11,
                       color: _muted,
                       fontWeight: FontWeight.w500)),
@@ -2274,7 +2274,7 @@ class _ShopRatingSummary extends StatelessWidget {
                     count == 0
                         ? 'لا توجد تقييمات بعد'
                         : '${average.toStringAsFixed(1)} من 5 · ${count.toString()} تقييم',
-                    style: const TextStyle(color: _muted, fontSize: 12),
+                    style: TextStyle(color: _muted, fontSize: 12),
                   ),
                 ],
               ),
@@ -2354,7 +2354,7 @@ class _ShopReviewsList extends StatelessWidget {
                         _RatingStars(rating: rating, size: 16),
                         const Spacer(),
                         Text(date,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 color: _muted, fontSize: 11)),
                       ],
                     );
@@ -2507,7 +2507,7 @@ class _CustomerHistoryTile extends StatelessWidget {
               ),
               child: Text(
                 (data['queueNumber'] ?? '—').toString(),
-                style: const TextStyle(
+                style: TextStyle(
                     color: _ink, fontWeight: FontWeight.w900, fontSize: 17),
               ),
             ),
@@ -2517,7 +2517,7 @@ class _CustomerHistoryTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(date,
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: _ink, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 3),
                   _StatusPill(status: status),
@@ -2694,7 +2694,7 @@ class _CustomerVisitHistoryDialogState
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text('آخر ${docs.length} زيارة · ${completed} خدمة مكتملة',
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: _muted, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 10),
                   SizedBox(
@@ -2780,9 +2780,9 @@ class _ShopSubscriptionNotice extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(color: _ink, fontWeight: FontWeight.w900)),
+                Text(title, style: TextStyle(color: _ink, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 3),
-                Text(message, style: const TextStyle(color: _muted, fontSize: 12, height: 1.5)),
+                Text(message, style: TextStyle(color: _muted, fontSize: 12, height: 1.5)),
               ],
             ),
           ),
@@ -2979,7 +2979,7 @@ class _QueueTab extends StatelessWidget {
                               alignment: Alignment.center,
                               child: Text(
                                   (data['queueNumber'] ?? '—').toString(),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 19,
                                       color: _ink,
                                       fontWeight: FontWeight.w900))),
@@ -2989,14 +2989,14 @@ class _QueueTab extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                 Text(data['customerName'] as String? ?? 'زبون',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         color: _ink,
                                         fontWeight: FontWeight.w800)),
                                 Text(
                                     data['source'] == 'walk_in'
                                         ? 'حضور مباشر'
                                         : 'حجز عبر التطبيق',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 11, color: _muted)),
                               ])),
                           _StatusPill(status: status),
@@ -3150,7 +3150,7 @@ class _InvitationsTabState extends State<_InvitationsTab> {
                       data: data, size: 218, backgroundColor: Colors.white),
                   const SizedBox(height: 10),
                   Text(widget.shopName,
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: _ink, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 6),
                   const Text('اعرض الرمز للزبون لمسحه من تطبيق BARBERLY.',
@@ -3255,7 +3255,7 @@ class _ShopSettingsTabState extends State<_ShopSettingsTab> {
                 Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(open ? 'المحل مفتوح' : 'المحل مغلق',
-                      style: const TextStyle(color: _ink, fontWeight: FontWeight.w800)),
+                      style: TextStyle(color: _ink, fontWeight: FontWeight.w800)),
                   const Text('التحكم في استقبال الحجوزات الجديدة',
                       style: TextStyle(fontSize: 12)),
                 ])),
@@ -3419,7 +3419,7 @@ class _QueueCountdownState extends State<_QueueCountdown> {
     if (!widget.active) {
       return Text(
         widget.estimatedMinutes == 0 ? 'دورك وصل، الحلاق يناديك!' : 'تحديث وقت الانتظار حسب حالة الطابور',
-        style: const TextStyle(color: _muted, fontSize: 12, fontWeight: FontWeight.w700),
+        style: TextStyle(color: _muted, fontSize: 12, fontWeight: FontWeight.w700),
       );
     }
     final seconds = _finishAt.difference(DateTime.now()).inSeconds;
@@ -3438,7 +3438,7 @@ class _QueueCountdownState extends State<_QueueCountdown> {
         Text('الوقت المتبقي تقريباً', style: TextStyle(color: _muted, fontSize: 12)),
         const SizedBox(height: 5),
         Text('$minutesText:$secondsText',
-          style: const TextStyle(color: _ink, fontSize: 30, fontWeight: FontWeight.w900)),
+          style: TextStyle(color: _ink, fontSize: 30, fontWeight: FontWeight.w900)),
       ]),
     );
   }
@@ -3554,10 +3554,10 @@ class _Metric extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(children: [
         Text(value,
-            style: const TextStyle(
+            style: TextStyle(
                 color: _ink, fontWeight: FontWeight.w900, fontSize: 20)),
         const SizedBox(height: 4),
-        Text(label, style: const TextStyle(fontSize: 11, color: _muted)),
+        Text(label, style: TextStyle(fontSize: 11, color: _muted)),
       ]);
 }
 
@@ -3595,13 +3595,13 @@ class _MetricCard extends StatelessWidget {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerRight,
-                child: Text(value, style: const TextStyle(
+                child: Text(value, style: TextStyle(
                   color: _ink, fontSize: 21, fontWeight: FontWeight.w900, height: 1.1,
                 )),
               ),
               const SizedBox(height: 4),
               Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: _muted, fontSize: 10, fontWeight: FontWeight.w700)),
+                style: TextStyle(color: _muted, fontSize: 10, fontWeight: FontWeight.w700)),
             ],
           ),
         ),
