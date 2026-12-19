@@ -3227,6 +3227,9 @@ class _QueueTab extends StatelessWidget {
               docs.where((doc) => doc.data()['status'] == 'called').length;
           final servingCount =
               docs.where((doc) => doc.data()['status'] == 'serving').length;
+          final nextWaiting = docs.where(
+            (doc) => doc.data()['status'] == 'waiting',
+          );
           return Column(children: [
             Row(children: [
               Expanded(
@@ -3247,6 +3250,19 @@ class _QueueTab extends StatelessWidget {
                       label: 'قيد الخدمة',
                       icon: Icons.content_cut_rounded)),
             ]),
+            if (waitingCount > 0) ...[
+              const SizedBox(height: 14),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FilledButton.icon(
+                  onPressed: open
+                      ? () => _change(context, nextWaiting.first.id, 'called')
+                      : null,
+                  icon: const Icon(Icons.notifications_active_rounded),
+                  label: const Text('نادِ الدور التالي'),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             if (docs.isEmpty)
               const Padding(
