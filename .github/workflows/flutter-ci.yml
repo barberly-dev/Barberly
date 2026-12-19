@@ -504,4 +504,8 @@ jobs:
             echo "::error::Customer and barber APKs were signed with different certificates."
             exit 1
           fi
-          echo "Both APKs use the same release signing certificate: $CUSTOMER_CERT_SHA256"
+          if [[ "$OWNER_CERT_SHA256" != "$CUSTOMER_CERT_SHA256" ]]; then
+            echo "::error::Owner and customer APKs were signed with different certificates."
+            exit 1
+          fi
+          echo "All BARBERLY APKs use the same release signing certificate: $CUSTOMER_CERT_SHA256"
