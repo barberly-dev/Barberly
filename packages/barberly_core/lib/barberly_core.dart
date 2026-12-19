@@ -12,12 +12,13 @@ import 'app_update.dart';
 import 'auth_identity.dart';
 import 'notifications.dart';
 import 'spark_backend.dart';
+import 'engagement_hub.dart';
 
-bool _darkModeEnabled = false;
+bool _darkModeEnabled = true;
 Color get _ink => _darkModeEnabled
     ? const Color(0xFFEAF1EC)
     : const Color(0xFF14211F);
-const _gold = Color(0xFFC6F36B);
+const _gold = Color(0xFFFFB547);
 Color get _cream => _darkModeEnabled
     ? const Color(0xFF101815)
     : const Color(0xFFF3F6F3);
@@ -30,17 +31,17 @@ Color get _line => _darkModeEnabled
 
 const _themePreferenceKey = 'barberly_theme_mode_v1';
 final ValueNotifier<ThemeMode> _barberlyThemeMode =
-    ValueNotifier<ThemeMode>(ThemeMode.light);
+    ValueNotifier<ThemeMode>(ThemeMode.dark);
 
 Future<void> _loadThemePreference() async {
   try {
     final preferences = await SharedPreferences.getInstance();
-    _darkModeEnabled = preferences.getString(_themePreferenceKey) == 'dark';
+    _darkModeEnabled = (preferences.getString(_themePreferenceKey) ?? 'dark') == 'dark';
     _barberlyThemeMode.value =
         _darkModeEnabled ? ThemeMode.dark : ThemeMode.light;
   } catch (_) {
-    _darkModeEnabled = false;
-    _barberlyThemeMode.value = ThemeMode.light;
+    _darkModeEnabled = true;
+    _barberlyThemeMode.value = ThemeMode.dark;
   }
 }
 
@@ -72,6 +73,16 @@ Widget _themeModeAction() => IconButton(
       icon: Icon(
         _darkModeEnabled ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
       ),
+    );
+
+Widget _openEngagementAction(BuildContext context) => IconButton(
+      tooltip: 'اكتشف ستايلك',
+      onPressed: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const BarberlyEngagementHub(),
+        ),
+      ),
+      icon: const Icon(Icons.auto_awesome_rounded),
     );
 
 /// Reservation states that still occupy a place in the shop queue.
@@ -157,20 +168,20 @@ class BarberlyFirebase {
 
 ThemeData _theme({bool dark = false}) {
   const lightForest = Color(0xFF173D35);
-  const darkForest = Color(0xFF2D604A);
+  const darkForest = Color(0xFFFFA726);
   const lightSurface = Color(0xFFFFFFFF);
-  const darkSurface = Color(0xFF1B2821);
+  const darkSurface = Color(0xFF191919);
   const lightBackground = Color(0xFFF3F6F3);
-  const darkBackground = Color(0xFF101815);
+  const darkBackground = Color(0xFF0B0B0D);
   const lightInk = Color(0xFF14211F);
-  const darkInk = Color(0xFFEAF1EC);
+  const darkInk = Color(0xFFF4F1EB);
   const lightMuted = Color(0xFF73817C);
-  const darkMuted = Color(0xFFAAB9B0);
+  const darkMuted = Color(0xFFB9B0A4);
   const lightLine = Color(0xFFE1E9E3);
-  const darkLine = Color(0xFF34433B);
+  const darkLine = Color(0xFF3A332C);
 
   final forest = dark ? darkForest : lightForest;
-  final primary = dark ? const Color(0xFFA9D58C) : lightForest;
+  final primary = dark ? const Color(0xFFFFB547) : lightForest;
   final surface = dark ? darkSurface : lightSurface;
   final background = dark ? darkBackground : lightBackground;
   final ink = dark ? darkInk : lightInk;
@@ -180,7 +191,7 @@ ThemeData _theme({bool dark = false}) {
     seedColor: forest,
     brightness: dark ? Brightness.dark : Brightness.light,
     primary: primary,
-    secondary: _gold,
+    secondary: dark ? const Color(0xFFFFD166) : _gold,
     surface: surface,
     error: const Color(0xFFFF8A80),
   );
@@ -257,8 +268,8 @@ ThemeData _theme({bool dark = false}) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: forest,
-        foregroundColor: Colors.white,
+        backgroundColor: dark ? const Color(0xFFFFB547) : forest,
+        foregroundColor: dark ? const Color(0xFF17120B) : Colors.white,
         disabledBackgroundColor: dark ? const Color(0xFF34443B) : const Color(0xFFDCE4DE),
         disabledForegroundColor: dark ? const Color(0xFFAAB9B0) : const Color(0xFF8A9690),
         minimumSize: const Size.fromHeight(60),
@@ -1706,6 +1717,7 @@ class _CustomerJoinPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('BARBERLY'), actions: [
+          _openEngagementAction(context),
           _themeModeAction(),
           IconButton(
               tooltip: 'تسجيل الخروج',
@@ -1924,6 +1936,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
         .doc(widget.user.uid);
     return Scaffold(
       appBar: AppBar(title: const Text('دوري'), actions: [
+        _openEngagementAction(context),
         _themeModeAction(),
         IconButton(
             onPressed: () => FirebaseAuth.instance.signOut(),
@@ -2087,6 +2100,16 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                           serviceMinutes:
                               (shop['averageServiceMinutes'] as num?)?.toInt() ?? 20,
                           status: status,
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const BarberlyEngagementHub(),
+                            ),
+                          ),
+                          icon: const Icon(Icons.auto_awesome_rounded),
+                          label: const Text('استكشف قصّات جديدة أثناء الانتظار'),
                         ),
                         const SizedBox(height: 12),
                         _Metric(
