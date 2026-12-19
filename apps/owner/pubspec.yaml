@@ -1,7 +1,7 @@
 name: barberly_owner
 description: BARBERLY native owner administration Android application.
 publish_to: 'none'
-version: 2.3.0+14
+version: 2.4.0+15
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
