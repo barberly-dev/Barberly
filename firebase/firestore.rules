@@ -54,7 +54,8 @@ service cloud.firestore {
     // Subscription expiry is enforced by Firestore itself, not only by client UI.
     function subscriptionActive(shopId) {
       let shop = get(shopPath(shopId)).data;
-      return ('subscriptionStatus' in shop) && (
+      return (!('platformStatus' in shop) || shop.platformStatus != 'deleted')
+        && ('subscriptionStatus' in shop) && (
         (shop.subscriptionStatus == 'trial' && (
           ('trialEndsAt' in shop && shop.trialEndsAt is timestamp
             && shop.trialEndsAt > request.time)
@@ -94,7 +95,11 @@ service cloud.firestore {
     }
 
     function isMember(shopId) {
-      return platformUser() && exists(memberPath(shopId, request.auth.uid));
+      return platformUser()
+        && exists(shopPath(shopId))
+        && (!('platformStatus' in get(shopPath(shopId)).data)
+          || get(shopPath(shopId)).data.platformStatus != 'deleted')
+        && exists(memberPath(shopId, request.auth.uid));
     }
 
     function isStaff(shopId) {
@@ -274,7 +279,7 @@ service cloud.firestore {
           || (request.resource.data.phoneNumber is string
             && request.resource.data.phoneNumber.matches('^\\+213[0-9]{9}$')))
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['platformStatus'])
-          || request.resource.data.platformStatus in ['active', 'suspended'])
+          || request.resource.data.platformStatus in ['active', 'suspended', 'deleted'])
       );
       allow delete: if false;
     }
@@ -313,9 +318,11 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name', 'city', 'phone', 'status', 'averageServiceMinutes',
           'plan', 'subscriptionStatus', 'trialEndsAt', 'subscriptionEndsAt',
-          'updatedAt', 'updatedBy'
+          'platformStatus', 'updatedAt', 'updatedBy'
         ])
         && request.resource.data.updatedBy == request.auth.uid
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['platformStatus'])
+          || request.resource.data.platformStatus in ['active', 'deleted'])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name'])
           || (request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 100))
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['city'])
@@ -591,7 +598,8 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.action in [
           'shop.update', 'account.profile.update', 'account.suspend',
-          'account.reactivate', 'subscription.update', 'reservation.transition'
+          'account.reactivate', 'subscription.update', 'reservation.transition',
+          'shop.archive', 'shop.restore', 'account.delete', 'account.restore'
         ]
         && request.resource.data.targetType in ['shop', 'account', 'reservation']
         && request.resource.data.targetId is string
