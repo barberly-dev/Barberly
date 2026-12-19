@@ -9,6 +9,8 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   collection,
+  query,
+  where,
   deleteDoc,
   doc,
   getDoc,
@@ -144,6 +146,86 @@ test('customers can read only their own reservation; only staff can list the que
   await assertFails(getDoc(doc(customer, 'shops/shop-a/reservations/res-customer-2')));
   await assertFails(getDocs(collection(customer, 'shops/shop-a/reservations')));
   await assertSucceeds(getDocs(collection(barber, 'shops/shop-a/reservations')));
+});
+
+test('customers can query only their own private reservation history', async () => {
+  const customer = signedIn('customer-1');
+  const ownHistory = query(
+    collection(customer, 'shops/shop-a/reservations'),
+    where('customerId', '==', 'customer-1'),
+  );
+  const otherHistory = query(
+    collection(customer, 'shops/shop-a/reservations'),
+    where('customerId', '==', 'customer-2'),
+  );
+  await assertSucceeds(getDocs(ownHistory));
+  await assertFails(getDocs(otherHistory));
+});
+
+test('a customer can rate only their own completed reservation once; same-shop members can read ratings', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, 'profiles/customer-1'), profile('customer-1'));
+    await updateDoc(doc(admin, 'shops/shop-a/reservations/res-customer-1'), {
+      status: 'completed',
+    });
+    await setDoc(doc(admin, 'shops/shop-a/members/customer-2'), {
+      uid: 'customer-2',
+      role: 'customer',
+    });
+  });
+
+  const customer = signedIn('customer-1');
+  const shopRef = doc(customer, 'shops/shop-a');
+  const reservationRef = doc(customer, 'shops/shop-a/reservations/res-customer-1');
+  const reviewRef = doc(customer, 'shops/shop-a/reviews/res-customer-1');
+
+  await assertSucceeds(runTransaction(customer, async (tx) => {
+    const shop = await tx.get(shopRef);
+    const reservation = await tx.get(reservationRef);
+    const existing = await tx.get(reviewRef);
+    assert.equal(reservation.data().customerId, 'customer-1');
+    assert.equal(reservation.data().status, 'completed');
+    assert.equal(existing.exists(), false);
+    const count = shop.data().ratingCount ?? 0;
+    const total = shop.data().ratingTotal ?? 0;
+    tx.set(reviewRef, {
+      reservationId: 'res-customer-1',
+      customerId: 'customer-1',
+      rating: 5,
+      createdAt: serverTimestamp(),
+    });
+    tx.update(shopRef, {
+      ratingCount: count + 1,
+      ratingTotal: total + 5,
+      lastRatedReservationId: 'res-customer-1',
+      updatedAt: serverTimestamp(),
+    });
+  }));
+
+  await assertFails(setDoc(reviewRef, {
+    reservationId: 'res-customer-1',
+    customerId: 'customer-1',
+    rating: 4,
+    createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(doc(
+    signedIn('customer-2'),
+    'shops/shop-a/reviews/res-customer-1',
+  )));
+  await assertFails(getDoc(doc(
+    signedIn('outsider'),
+    'shops/shop-a/reviews/res-customer-1',
+  )));
+  await assertFails(setDoc(doc(
+    signedIn('customer-2'),
+    'shops/shop-a/reviews/res-customer-2',
+  ), {
+    reservationId: 'res-customer-2',
+    customerId: 'customer-2',
+    rating: 5,
+    createdAt: serverTimestamp(),
+  }));
 });
 
 test('clients cannot mutate trusted shop, membership, reservation or queue records', async () => {
