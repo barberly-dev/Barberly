@@ -83,7 +83,11 @@ export default function App(){
    ]);
    setData({
     profiles:p.docs.map(x=>({id:x.id,...x.data()})),
-    shops:s.docs.map(x=>({id:x.id,...x.data()})),
+    shops:s.docs.map(x=>{
+     const shop={id:x.id,...x.data()};
+     const count=Number(shop.ratingCount||0),total=Number(shop.ratingTotal||0);
+     return {...shop,ratingAverage:count>0?(total/count).toFixed(1):'—',ratingCount:count};
+    }),
     reservations:r.docs.map(x=>({id:x.id,shopId:x.ref.parent.parent?.id||'',...x.data()})),
    });setSynced(new Date());
   }catch(e){setError('تعذر تحميل البيانات: '+e.message);}
@@ -154,7 +158,7 @@ export default function App(){
       <div className="panel"><div className="panel-head"><div><h3>حالة المحلات</h3><p>حالة التشغيل الحالية</p></div></div><Bar label="مفتوح" value={stats.open} total={Math.max(stats.shops,1)}/><Bar label="مغلق / استراحة" value={stats.shops-stats.open} total={Math.max(stats.shops,1)}/></div></div>
      <div className="panel"><div className="panel-head"><div><h3>أحدث الحجوزات</h3><p>آخر السجلات المتاحة من المحلات</p></div><button className="link" onClick={()=>setPage('reservations')}>عرض الكل ←</button></div><Reservations rows={data.reservations.slice(0,8)} shops={data.shops} onSelect={setDetail}/></div>
     </>}
-    {page==='shops'&&<DataTable title="إدارة المحلات" subtitle="ملفات المحلات وبيانات المالك والحالة والتشغيل." rows={data.shops} columns={[['name','اسم المحل'],['city','المدينة'],['status','الحالة'],['ownerId','معرّف المالك'],['createdAt','تاريخ الإنشاء']]} searchKeys={['name','city','ownerId','id']} onSelect={setDetail} exportName="barberly-shops.csv"/>}
+    {page==='shops'&&<DataTable title="إدارة المحلات" subtitle="ملفات المحلات وبيانات المالك والحالة والتشغيل." rows={data.shops} columns={[['name','اسم المحل'],['city','المدينة'],['status','الحالة'],['ratingAverage','متوسط التقييم'],['ratingCount','عدد التقييمات'],['ownerId','معرّف المالك'],['createdAt','تاريخ الإنشاء']]} searchKeys={['name','city','ownerId','id']} onSelect={setDetail} exportName="barberly-shops.csv"/>}
     {page==='users'&&<DataTable title="إدارة الحسابات" subtitle="ملفات الحلاقين والزبائن والاتصال والارتباط بالمحل." rows={data.profiles} columns={[['displayName','الاسم'],['role','نوع الحساب'],['platformStatus','حالة المنصة'],['email','البريد الإلكتروني'],['phoneNumber','الهاتف'],['shopName','المحل المرتبط'],['createdAt','تاريخ التسجيل']]} searchKeys={['displayName','email','phoneNumber','uid','shopName']} onSelect={setDetail} exportName="barberly-accounts.csv"/>}
     {page==='reservations'&&<><div className="page-title"><div><small>مركز المتابعة</small><h1>الحجوزات والطوابير</h1><p>بحث حسب الزبون أو المحل أو رقم الدور والحالة.</p></div><button className="export" onClick={()=>downloadCsv('barberly-reservations.csv',['رقم الدور','الزبون','الهاتف','المحل','الحالة','المصدر','وقت الحجز'],data.reservations.map(r=>[r.queueNumber,r.customerName,r.customerPhone,r.shopId,label(r.status),r.source,fmtDate(r.createdAt)]))}><Download size={16}/> تصدير CSV</button></div><Reservations rows={data.reservations} shops={data.shops} searchable onSelect={setDetail}/></>}
     {page==='subscriptions'&&<Subscriptions shops={data.shops} onSelect={setDetail}/>}
