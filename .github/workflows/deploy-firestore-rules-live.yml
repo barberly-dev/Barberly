@@ -1,4 +1,5 @@
 # BARBERLY production rules deployment: emulator validation is mandatory; deploy scope is firestore:rules only.
+# The 2026-12-19 owner-authorized rollout is triggered by a one-time commit marker.
 name: Deploy BARBERLY Firestore Rules Only
 
 on:
