@@ -400,7 +400,7 @@ class _FirebaseSetupPage extends StatelessWidget {
                   style: const TextStyle(color: Colors.red, fontSize: 12)),
             ],
             const SizedBox(height: 24),
-            const Text(
+            Text(
                 'لا نعرض بيانات تجريبية أو أزراراً وهمية. ستصبح الحسابات والطوابير متاحة بعد اكتمال الربط.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: _muted, height: 1.6)),
@@ -444,7 +444,7 @@ class _BrandMark extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 16),
-      const Text(
+      Text(
         'BARBERLY',
         style: TextStyle(
           color: _ink,
@@ -454,7 +454,7 @@ class _BrandMark extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 5),
-      const Text(
+      Text(
         'YOUR TIME. YOUR STYLE.',
         style: TextStyle(color: _muted, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 2.1),
       ),
@@ -601,7 +601,7 @@ class _PlatformSuspendedPage extends StatelessWidget {
                     style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900),
                   ),
                   const SizedBox(height: 10),
-                  const Text(
+                  Text(
                     'هذا الحساب معلّق حالياً من إدارة BARBERLY. لا يمكن استعمال خدمات المنصة إلى حين إعادة تفعيله. تواصل مع إدارة المنصة عند الحاجة.',
                     textDirection: TextDirection.rtl,
                     textAlign: TextAlign.center,
@@ -776,7 +776,7 @@ class _ProfileCompletionPageState extends State<_ProfileCompletionPage> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'رقمك يبقى خاص، ويظهر غير داخل العلاقة بينك وبين المحل المرتبط بحسابك.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
@@ -1101,7 +1101,7 @@ class _EmailVerificationPageState extends State<_EmailVerificationPage> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'رقمك يبقى خاص، وما يبان غير داخل المحل المرتبط بحسابك.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 11, color: _muted),
@@ -1367,7 +1367,7 @@ class _EmailAuthPageState extends State<_EmailAuthPage> {
                       ),
                     ),
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     'BARBERLY — تجربة أهدأ، دور أوضح، ووقت أحسن.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -1724,7 +1724,7 @@ class _CustomerJoinPage extends StatelessWidget {
               child: Column(children: [
                 const Icon(Icons.qr_code_2_rounded, size: 58, color: _gold),
                 const SizedBox(height: 12),
-                const Text('حلاقك بعثلك دعوة؟',
+                Text('حلاقك بعثلك دعوة؟',
                     style: TextStyle(
                         color: _ink,
                         fontWeight: FontWeight.w800,
@@ -1950,7 +1950,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                       const Icon(Icons.confirmation_number_outlined,
                           color: _gold, size: 52),
                       const SizedBox(height: 12),
-                      const Text('لا يوجد لديك دور نشط',
+                      Text('لا يوجد لديك دور نشط',
                           style: TextStyle(
                               color: _ink,
                               fontWeight: FontWeight.w800,
@@ -1997,7 +1997,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                         child: Padding(
                       padding: const EdgeInsets.all(22),
                       child: Column(children: [
-                        const Text('رقم دورك',
+                        Text('رقم دورك',
                             style: TextStyle(
                                 color: _muted, fontWeight: FontWeight.w700)),
                         const SizedBox(height: 5),
@@ -2336,7 +2336,7 @@ class _ShopRatingSummary extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('تقييم الخدمة',
+                  Text('تقييم الخدمة',
                       style: TextStyle(color: _ink, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 3),
                   Text(
@@ -2402,7 +2402,7 @@ class _ShopReviewsList extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (!compact)
-                  const Text('آراء الزبائن',
+                  Text('آراء الزبائن',
                       style: TextStyle(
                           color: _ink, fontWeight: FontWeight.w900)),
                 if (!compact) const SizedBox(height: 8),
@@ -2477,7 +2477,7 @@ class _CustomerHistorySection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('سجل زياراتي',
+        Text('سجل زياراتي',
             style: TextStyle(
                 color: _ink, fontWeight: FontWeight.w900, fontSize: 17)),
         const SizedBox(height: 8),
@@ -3522,7 +3522,7 @@ class _InvitationsTabState extends State<_InvitationsTab> {
               child: Column(children: [
                 const Icon(Icons.qr_code_2_rounded, size: 46, color: _gold),
                 const SizedBox(height: 12),
-                const Text('رمز دعوة آمن',
+                Text('رمز دعوة آمن',
                     style: TextStyle(
                         color: _ink,
                         fontSize: 18,
@@ -3666,7 +3666,7 @@ class _ShopSettingsTabState extends State<_ShopSettingsTab> {
         child: Padding(
           padding: const EdgeInsets.all(18),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Row(children: [
+            Row(children: [
               Icon(Icons.timer_outlined, color: _gold),
               SizedBox(width: 9),
               Text('مدة الحلاقة المتوسطة',
