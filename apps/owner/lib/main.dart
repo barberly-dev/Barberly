@@ -23,7 +23,7 @@ Future<void> _loadOwnerTheme() async {
         ? ThemeMode.dark
         : ThemeMode.light;
   } catch (_) {
-    _ownerThemeMode.value = ThemeMode.light;
+    _ownerThemeMode.value = ThemeMode.dark;
   }
 }
 
