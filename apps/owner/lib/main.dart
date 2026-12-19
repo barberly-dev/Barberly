@@ -216,10 +216,37 @@ class _LoginViewState extends State<LoginView> {
     padding: const EdgeInsets.all(24), child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 430),
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Align(alignment: AlignmentDirectional.centerEnd, child: _ownerThemeAction()),
-      Container(height: 78, alignment: Alignment.center, decoration: BoxDecoration(color: forest, borderRadius: BorderRadius.circular(24)),
-        child: const Icon(Icons.content_cut, color: lime, size: 38)),
+      Container(
+        height: 82,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+          boxShadow: [
+            BoxShadow(
+              color: Theme.of(context).colorScheme.primary.withValues(alpha: .10),
+              blurRadius: 28,
+              offset: const Offset(0, 12),
+            ),
+          ],
+        ),
+        child: Icon(
+          Icons.content_cut_rounded,
+          color: Theme.of(context).colorScheme.primary,
+          size: 40,
+        ),
+      ),
       const SizedBox(height: 22),
-      const Text('BARBERLY', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: forest)),
+      Text(
+        'BARBERLY',
+        style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+          fontSize: 30,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 2,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
       const Text('مركز إدارة المنصة', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
       const SizedBox(height: 28),
       TextField(controller: email, keyboardType: TextInputType.emailAddress, textDirection: TextDirection.ltr,
@@ -567,10 +594,43 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     final liveProfiles=profiles.where((p)=>(p['platformStatus']??'active')=='active').length;
     final queue=reservations.where((r)=>['waiting','called','serving'].contains(r['status'])).length;
     return ListView(padding:const EdgeInsets.all(14),children:[
-      Container(padding:const EdgeInsets.all(22),decoration:BoxDecoration(color:forest,borderRadius:BorderRadius.circular(22)),
-        child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text('مرحباً بك في مركز الإدارة',style:TextStyle(color:Colors.white,fontSize:20,fontWeight:FontWeight.w900)),
-          SizedBox(height:8),Text('إدارة منصة BARBERLY من تطبيق Flutter أصلي.',style:TextStyle(color:Colors.white70))])),
+      Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: AlignmentDirectional.topStart,
+            end: AlignmentDirectional.bottomEnd,
+            colors: Theme.of(context).brightness == Brightness.dark
+                ? const [Color(0xFF302014), Color(0xFF111113)]
+                : const [Color(0xFF173D35), Color(0xFF24564A)],
+          ),
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.primary.withValues(alpha: .24),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Theme.of(context).colorScheme.primary.withValues(alpha: .08),
+              blurRadius: 28,
+              offset: const Offset(0, 12),
+            ),
+          ],
+        ),
+        child: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'مرحباً بك في BARBERLY',
+              style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900),
+            ),
+            SizedBox(height: 8),
+            Text(
+              'لوحة قيادة المنصة · تحكّم ومتابعة من مكان واحد',
+              style: TextStyle(color: Colors.white70, height: 1.5),
+            ),
+          ],
+        ),
+      ),
       const SizedBox(height:14),
       GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:MediaQuery.sizeOf(context).width>600?4:2,
         crossAxisSpacing:9,mainAxisSpacing:9,childAspectRatio:1.5,children:[
@@ -581,7 +641,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         ]),
       const SizedBox(height:16),const Text('اختصارات الإدارة',style:TextStyle(fontWeight:FontWeight.w900,fontSize:17)),
       for(final item in [(1,'إدارة المحلات',Icons.store),(2,'إدارة الحسابات',Icons.people),(3,'متابعة الحجوزات',Icons.calendar_month),(5,'سجل العمليات',Icons.receipt_long)])
-        Card(child:ListTile(onTap:()=>setState(()=>tab=item.$1),leading:Icon(item.$3,color:forest),title:Text(item.$2,style:const TextStyle(fontWeight:FontWeight.w800)),trailing:const Icon(Icons.chevron_left))),
+        Card(child:ListTile(onTap:()=>setState(()=>tab=item.$1),leading:Icon(item.$3,color:Theme.of(context).colorScheme.primary),title:Text(item.$2,style:const TextStyle(fontWeight:FontWeight.w800)),trailing:const Icon(Icons.chevron_left))),
     ]);
   }
   Widget shopPage()=>cardList(filtered(shops).map((s){
