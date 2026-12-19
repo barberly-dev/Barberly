@@ -188,6 +188,9 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     if(v.contains('network')) return 'تعذر الاتصال بالإنترنت. أعد المحاولة.';
     return v;
   }
+  String dateOnly(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+
   void message(String v,{bool bad=false}) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor:bad?Colors.red.shade800:const Color(0xFF14211F),content:Text(v)));
   }
