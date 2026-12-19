@@ -11,7 +11,8 @@ React dashboard and does not use WebView.
 - Reads owner-visible profiles, shops, reservations, and audit logs directly
   from the existing Firestore project `barberly-1f089`.
 - Includes native overview, shop/account management, queue status actions,
-  subscriptions overview, audit history, and system status screens.
+  subscription editing, reports, ratings, app update status, audit history,
+  and system status screens.
 - Shop and account removal are reversible BARBERLY soft-delete operations.
   Firebase Authentication identities and business history are retained.
 - Shop archive is blocked while its queue has active reservations.
