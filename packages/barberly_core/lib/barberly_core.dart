@@ -3060,7 +3060,7 @@ class _ShopSubscriptionNotice extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Card(
       color: active
-          ? (dark ? const Color(0xFF26382C) : const Color(0xFFF0F6E8))
+          ? (dark ? const Color(0xFF2A2118) : const Color(0xFFF0F6E8))
           : (dark ? const Color(0xFF402B2A) : const Color(0xFFFFF0ED)),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -3068,7 +3068,7 @@ class _ShopSubscriptionNotice extends StatelessWidget {
           Icon(
             active ? Icons.workspace_premium_outlined : Icons.warning_amber_rounded,
             color: active
-                ? (dark ? const Color(0xFFA9D58C) : const Color(0xFF285A4B))
+                ? (dark ? const Color(0xFFFFC66D) : const Color(0xFF285A4B))
                 : const Color(0xFFFF8A80),
           ),
           const SizedBox(width: 10),
