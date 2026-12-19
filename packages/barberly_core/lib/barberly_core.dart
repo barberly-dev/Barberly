@@ -3361,8 +3361,17 @@ class _BarberStatsTab extends StatelessWidget {
             .length;
         final latestCompleted = records
             .where((doc) => doc.data()['status'] == 'completed')
-            .take(10)
-            .toList();
+            .toList()
+          ..sort((a, b) {
+            final aDate = _dateOf(a.data()['completedAt']) ??
+                _dateOf(a.data()['createdAt']) ??
+                DateTime.fromMillisecondsSinceEpoch(0);
+            final bDate = _dateOf(b.data()['completedAt']) ??
+                _dateOf(b.data()['createdAt']) ??
+                DateTime.fromMillisecondsSinceEpoch(0);
+            return bDate.compareTo(aDate);
+          });
+        final recentCompleted = latestCompleted.take(10).toList();
 
         return ListView(
           padding: const EdgeInsets.all(18),
@@ -3438,14 +3447,14 @@ class _BarberStatsTab extends StatelessWidget {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 9),
-            if (latestCompleted.isEmpty)
+            if (recentCompleted.isEmpty)
               const _InfoCard(
                 icon: Icons.content_cut_outlined,
                 title: 'لا توجد خدمات مكتملة بعد',
                 body: 'ستظهر هنا أحدث الخدمات بعد إنهاء الأدوار.',
               )
             else
-              for (final doc in latestCompleted)
+              for (final doc in recentCompleted)
                 Card(
                   margin: const EdgeInsets.only(bottom: 8),
                   child: ListTile(
