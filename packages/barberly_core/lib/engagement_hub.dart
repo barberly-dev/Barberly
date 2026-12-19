@@ -91,7 +91,7 @@ class _BarberlyEngagementHubState extends State<BarberlyEngagementHub> {
 
   void _markTipRead(String id) {
     setState(() => _readTips.add(id));
-    _saveLocalState();
+    unawaited(_saveLocalState());
   }
 
   List<_HaircutStyle> get _recommendations {
