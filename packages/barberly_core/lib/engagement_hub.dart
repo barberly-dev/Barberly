@@ -266,7 +266,10 @@ class _BarberlyEngagementHubState extends State<BarberlyEngagementHub> {
                       decoration: BoxDecoration(color: Colors.black.withValues(alpha: .35), borderRadius: BorderRadius.circular(20)),
                       child: Text(style.category, style: const TextStyle(color: Color(0xFFFFC66D), fontSize: 10, fontWeight: FontWeight.w800)),
                     )),
-                  Center(child: Icon(style.icon, size: 76, color: const Color(0xFFFFC66D))),
+                  CustomPaint(
+                    size: const Size(180, 150),
+                    painter: _HaircutArtwork(styleId: style.id),
+                  ),
                   Positioned(left: 8, top: 8,
                     child: IconButton.filledTonal(
                       tooltip: favorite ? 'إزالة من المفضلة' : 'أضف إلى المفضلة',
@@ -403,4 +406,185 @@ class _CareTip {
   const _CareTip(this.id, this.title, this.body, this.icon);
   final String id, title, body;
   final IconData icon;
+}
+
+/// Original vector portrait artwork; stays crisp and works fully offline.
+class _HaircutArtwork extends CustomPainter {
+  const _HaircutArtwork({required this.styleId});
+
+  final String styleId;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = (size.width / 180).clamp(0.1, 2.0);
+    canvas.save();
+    canvas.scale(scale);
+    final skin = Paint()..color = const Color(0xFFD8A17D);
+    final skinShade = Paint()..color = const Color(0xFFB97959);
+    final hair = Paint()..color = const Color(0xFF211A18);
+    final hairLight = Paint()..color = const Color(0xFF443027);
+    final shirt = Paint()..color = const Color(0xFFB77C3B);
+    final line = Paint()
+      ..color = const Color(0xFF171313)
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    // Neck and shoulders.
+    final shoulders = Path()
+      ..moveTo(20, 151)
+      ..quadraticBezierTo(31, 132, 65, 129)
+      ..lineTo(115, 129)
+      ..quadraticBezierTo(151, 134, 161, 151)
+      ..lineTo(161, 180)
+      ..lineTo(20, 180)
+      ..close();
+    canvas.drawPath(shoulders, shirt);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(76, 119, 28, 39), const Radius.circular(10)),
+      skinShade,
+    );
+    final collar = Path()
+      ..moveTo(64, 140)
+      ..lineTo(89, 160)
+      ..lineTo(116, 140)
+      ..lineTo(107, 132)
+      ..lineTo(73, 132)
+      ..close();
+    canvas.drawPath(collar, Paint()..color = const Color(0xFF242020));
+
+    // Ears and face.
+    canvas.drawOval(const Rect.fromLTWH(42, 75, 18, 34), skinShade);
+    canvas.drawOval(const Rect.fromLTWH(120, 75, 18, 34), skinShade);
+    canvas.drawOval(const Rect.fromLTWH(48, 34, 84, 111), skin);
+    canvas.drawOval(const Rect.fromLTWH(51, 37, 78, 103), Paint()..color = const Color(0xFFE4B08C));
+
+    // Hairline varies by cut: short buzz, clean fade, taper or textured top.
+    final top = Path();
+    switch (styleId) {
+      case 'buzz':
+        top
+          ..moveTo(49, 86)
+          ..quadraticBezierTo(48, 35, 90, 32)
+          ..quadraticBezierTo(133, 32, 132, 86)
+          ..lineTo(119, 76)
+          ..quadraticBezierTo(90, 68, 61, 78)
+          ..close();
+      case 'classic':
+        top
+          ..moveTo(49, 91)
+          ..quadraticBezierTo(41, 49, 69, 35)
+          ..quadraticBezierTo(91, 22, 113, 35)
+          ..quadraticBezierTo(133, 41, 133, 73)
+          ..quadraticBezierTo(117, 62, 106, 54)
+          ..quadraticBezierTo(87, 71, 54, 73)
+          ..close();
+      case 'slick':
+        top
+          ..moveTo(48, 91)
+          ..quadraticBezierTo(42, 40, 81, 27)
+          ..quadraticBezierTo(119, 15, 139, 49)
+          ..quadraticBezierTo(124, 39, 105, 47)
+          ..quadraticBezierTo(83, 65, 55, 76)
+          ..close();
+      case 'curly':
+        top
+          ..moveTo(48, 91)
+          ..quadraticBezierTo(39, 61, 52, 45)
+          ..quadraticBezierTo(49, 24, 70, 30)
+          ..quadraticBezierTo(81, 11, 96, 29)
+          ..quadraticBezierTo(115, 12, 123, 37)
+          ..quadraticBezierTo(145, 38, 135, 72)
+          ..lineTo(121, 79)
+          ..quadraticBezierTo(91, 66, 58, 79)
+          ..close();
+      case 'taper':
+        top
+          ..moveTo(49, 91)
+          ..quadraticBezierTo(44, 47, 72, 34)
+          ..quadraticBezierTo(94, 18, 118, 38)
+          ..quadraticBezierTo(135, 50, 132, 86)
+          ..lineTo(119, 75)
+          ..quadraticBezierTo(91, 64, 60, 78)
+          ..close();
+      case 'crop':
+        top
+          ..moveTo(48, 91)
+          ..lineTo(54, 57)
+          ..lineTo(65, 44)
+          ..lineTo(73, 50)
+          ..lineTo(84, 34)
+          ..lineTo(94, 42)
+          ..lineTo(106, 30)
+          ..lineTo(117, 44)
+          ..lineTo(130, 48)
+          ..lineTo(134, 88)
+          ..lineTo(119, 76)
+          ..quadraticBezierTo(88, 66, 59, 80)
+          ..close();
+      default:
+        top
+          ..moveTo(48, 91)
+          ..quadraticBezierTo(41, 46, 72, 33)
+          ..quadraticBezierTo(96, 18, 119, 37)
+          ..quadraticBezierTo(138, 53, 132, 91)
+          ..lineTo(119, 78)
+          ..quadraticBezierTo(90, 67, 59, 80)
+          ..close();
+    }
+    canvas.drawPath(top, hair);
+    if (styleId == 'curly') {
+      for (final point in const [
+        Offset(59, 45), Offset(72, 32), Offset(88, 29),
+        Offset(104, 31), Offset(120, 46), Offset(77, 48),
+        Offset(98, 47),
+      ]) {
+        canvas.drawCircle(point, 7, hairLight);
+      }
+    } else if (styleId == 'fade' || styleId == 'mid_fade' || styleId == 'taper') {
+      final fadePaint = Paint()
+        ..color = const Color(0xFF8F6651).withValues(alpha: .45)
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(const Offset(53, 91), const Offset(57, 111), fadePaint);
+      canvas.drawLine(const Offset(127, 91), const Offset(123, 111), fadePaint);
+      if (styleId == 'mid_fade') {
+        canvas.drawLine(const Offset(54, 82), const Offset(59, 105), hair);
+        canvas.drawLine(const Offset(126, 82), const Offset(121, 105), hair);
+      }
+    }
+
+    // Eyebrows, eyes, nose and a restrained smile.
+    canvas.drawLine(const Offset(67, 86), const Offset(82, 84), line);
+    canvas.drawLine(const Offset(99, 84), const Offset(114, 86), line);
+    final eyes = Paint()..color = const Color(0xFF211A18);
+    canvas.drawCircle(const Offset(75, 94), 2.6, eyes);
+    canvas.drawCircle(const Offset(107, 94), 2.6, eyes);
+    canvas.drawLine(const Offset(91, 96), const Offset(88, 112), skinShade..strokeWidth = 2);
+    canvas.drawArc(const Rect.fromLTWH(80, 111, 23, 13), .15, 2.8, false, line);
+
+    // Small beard accents on the jawline.
+    if (styleId == 'buzz' || styleId == 'fade' || styleId == 'mid_fade') {
+      final beard = Paint()
+        ..color = const Color(0xFF342522).withValues(alpha: .55)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3;
+      final jaw = Path()
+        ..moveTo(59, 112)
+        ..quadraticBezierTo(91, 148, 121, 112);
+      canvas.drawPath(jaw, beard);
+    }
+
+    // Shirt seam highlights.
+    final seam = Paint()
+      ..color = const Color(0xFFFFD28A).withValues(alpha: .55)
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(const Offset(89, 161), const Offset(90, 179), seam);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _HaircutArtwork oldDelegate) =>
+      oldDelegate.styleId != styleId;
 }
