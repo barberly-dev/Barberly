@@ -54,8 +54,92 @@ jobs:
           echo "dev.steenbakker.mobile_scanner.useUnbundled=true" >> android/gradle.properties
           python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
           python3 ../../.github/scripts/configure_apk_installer.py android/app/src/main/AndroidManifest.xml
+      - name: Resolve registered Firebase Android app configuration
+        id: firebase_config
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
+        shell: bash
+        env:
+          APP: customer
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089 }}
+          FIREBASE_PROJECT_ID: barberly-1f089
+        run: |
+          set -euo pipefail
+          test -n "$FIREBASE_SERVICE_ACCOUNT" || { echo "::error::The existing Firebase deployment service account is missing."; exit 1; }
+          KEY_FILE="$RUNNER_TEMP/barberly-firebase-service-account.json"
+          APPS_FILE="$RUNNER_TEMP/barberly-firebase-android-apps.json"
+          CONFIG_FILE="$RUNNER_TEMP/barberly-google-services.json"
+          trap 'rm -f "$KEY_FILE" "$APPS_FILE" "$CONFIG_FILE"' EXIT
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          export GOOGLE_APPLICATION_CREDENTIALS="$KEY_FILE"
+          npm install --global firebase-tools@15.36.0
+          firebase apps:list ANDROID --project "$FIREBASE_PROJECT_ID" --json > "$APPS_FILE"
+          EXPECTED_PACKAGE=com.barberly.barberly_customer
+          APP_ID="$(python3 - "$APPS_FILE" "$EXPECTED_PACKAGE" <<'PY'
+          import json, sys
+          source, expected_package = sys.argv[1:]
+          with open(source, encoding="utf-8") as handle:
+              payload = json.load(handle)
+          found = []
+          def walk(value):
+              if isinstance(value, dict):
+                  app_id = value.get("appId") or value.get("app_id")
+                  package = value.get("packageName") or value.get("package_name")
+                  if isinstance(app_id, str) and package == expected_package:
+                      found.append(app_id)
+                  for child in value.values():
+                      walk(child)
+              elif isinstance(value, list):
+                  for child in value:
+                      walk(child)
+          walk(payload)
+          found = sorted(set(found))
+          if len(found) != 1:
+              raise SystemExit(
+                  f"Expected one registered Android Firebase app for {expected_package}; found {len(found)}."
+              )
+          print(found[0])
+          PY
+          )"
+          test -n "$APP_ID"
+          firebase apps:sdkconfig ANDROID "$APP_ID" --project "$FIREBASE_PROJECT_ID" --out "$CONFIG_FILE" --non-interactive
+          python3 - "$CONFIG_FILE" "$EXPECTED_PACKAGE" "$APP_ID" "$GITHUB_OUTPUT" <<'PY'
+          import json, re, sys
+          config_path, expected_package, listed_app_id, output_path = sys.argv[1:]
+          with open(config_path, encoding="utf-8") as handle:
+              config = json.load(handle)
+          project = config.get("project_info") or {}
+          clients = config.get("client") or []
+          matches = [
+              client for client in clients
+              if (client.get("client_info") or {}).get("android_client_info", {}).get("package_name")
+                 == expected_package
+          ]
+          if project.get("project_id") != "barberly-1f089":
+              raise SystemExit("Firebase SDK config resolved to a different Firebase project.")
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one SDK client for {expected_package}; found {len(matches)}.")
+          client_info = matches[0].get("client_info") or {}
+          app_id = client_info.get("mobilesdk_app_id", "")
+          api_keys = matches[0].get("api_key") or []
+          api_key = (api_keys[0] if api_keys else {}).get("current_key", "")
+          sender_id = str(project.get("project_number", ""))
+          if app_id != listed_app_id:
+              raise SystemExit("Firebase app list and SDK configuration returned different app IDs.")
+          if not api_key or not re.fullmatch(r"[0-9]+", sender_id):
+              raise SystemExit("Firebase SDK configuration is missing the required public client settings.")
+          if not app_id.startswith(f"1:{sender_id}:android:"):
+              raise SystemExit("Firebase Android app ID does not match the project's sender ID.")
+          with open(output_path, "a", encoding="utf-8") as handle:
+              handle.write(f"app_id={app_id}\\n")
+              handle.write(f"api_key={api_key}\\n")
+              handle.write(f"sender_id={sender_id}\\n")
+              handle.write("project_id=barberly-1f089\\n")
+          print(f"Verified registered Firebase Android app configuration for {expected_package}; values withheld.")
+          PY
+
       - name: Require stable release signing
-        if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != ''
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -66,12 +150,12 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
       - name: Verify Firebase customer app configuration
-        if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != ''
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
         env:
-          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
-          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          FIREBASE_APP_ID: ${{ vars.FIREBASE_CUSTOMER_APP_ID }}
+          FIREBASE_API_KEY: ${{ steps.firebase_config.outputs.api_key }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ steps.firebase_config.outputs.sender_id }}
+          FIREBASE_PROJECT_ID: ${{ steps.firebase_config.outputs.project_id }}
+          FIREBASE_APP_ID: ${{ steps.firebase_config.outputs.app_id }}
         run: python3 ../../.github/scripts/verify-firebase-build-config.py
       - name: Validate Dart formatter parsing
         run: dart format --output=none lib test ../../packages/barberly_core/lib ../../packages/barberly_core/test
@@ -82,12 +166,12 @@ jobs:
       - name: Run shared core tests
         run: flutter test ../../packages/barberly_core/test --reporter expanded
       - name: Build optimized release APKs
-        if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != ''
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
         env:
-          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
-          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          FIREBASE_CUSTOMER_APP_ID: ${{ vars.FIREBASE_CUSTOMER_APP_ID }}
+          FIREBASE_API_KEY: ${{ steps.firebase_config.outputs.api_key }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ steps.firebase_config.outputs.sender_id }}
+          FIREBASE_PROJECT_ID: ${{ steps.firebase_config.outputs.project_id }}
+          FIREBASE_CUSTOMER_APP_ID: ${{ steps.firebase_config.outputs.app_id }}
         run: |
           flutter build apk --release --tree-shake-icons \
             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
@@ -95,7 +179,7 @@ jobs:
             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
             --dart-define=FIREBASE_CUSTOMER_APP_ID="$FIREBASE_CUSTOMER_APP_ID"
       - name: Verify customer APK signature
-        if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != ''
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
         id: verify-signature
         shell: bash
         run: |
@@ -114,7 +198,7 @@ jobs:
           fi
           echo "certificate_sha256=$CERT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
-        if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != ''
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
         with:
           name: barberly-customer-release-apks
           path: apps/customer/build/app/outputs/flutter-apk/*.apk
@@ -149,8 +233,92 @@ jobs:
           python3 ../../.github/scripts/enable_android_desugaring.py android/app
           python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
           python3 ../../.github/scripts/configure_apk_installer.py android/app/src/main/AndroidManifest.xml
+      - name: Resolve registered Firebase Android app configuration
+        id: firebase_config
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
+        shell: bash
+        env:
+          APP: barber
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089 }}
+          FIREBASE_PROJECT_ID: barberly-1f089
+        run: |
+          set -euo pipefail
+          test -n "$FIREBASE_SERVICE_ACCOUNT" || { echo "::error::The existing Firebase deployment service account is missing."; exit 1; }
+          KEY_FILE="$RUNNER_TEMP/barberly-firebase-service-account.json"
+          APPS_FILE="$RUNNER_TEMP/barberly-firebase-android-apps.json"
+          CONFIG_FILE="$RUNNER_TEMP/barberly-google-services.json"
+          trap 'rm -f "$KEY_FILE" "$APPS_FILE" "$CONFIG_FILE"' EXIT
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          export GOOGLE_APPLICATION_CREDENTIALS="$KEY_FILE"
+          npm install --global firebase-tools@15.36.0
+          firebase apps:list ANDROID --project "$FIREBASE_PROJECT_ID" --json > "$APPS_FILE"
+          EXPECTED_PACKAGE=com.barberly.barberly_barber
+          APP_ID="$(python3 - "$APPS_FILE" "$EXPECTED_PACKAGE" <<'PY'
+          import json, sys
+          source, expected_package = sys.argv[1:]
+          with open(source, encoding="utf-8") as handle:
+              payload = json.load(handle)
+          found = []
+          def walk(value):
+              if isinstance(value, dict):
+                  app_id = value.get("appId") or value.get("app_id")
+                  package = value.get("packageName") or value.get("package_name")
+                  if isinstance(app_id, str) and package == expected_package:
+                      found.append(app_id)
+                  for child in value.values():
+                      walk(child)
+              elif isinstance(value, list):
+                  for child in value:
+                      walk(child)
+          walk(payload)
+          found = sorted(set(found))
+          if len(found) != 1:
+              raise SystemExit(
+                  f"Expected one registered Android Firebase app for {expected_package}; found {len(found)}."
+              )
+          print(found[0])
+          PY
+          )"
+          test -n "$APP_ID"
+          firebase apps:sdkconfig ANDROID "$APP_ID" --project "$FIREBASE_PROJECT_ID" --out "$CONFIG_FILE" --non-interactive
+          python3 - "$CONFIG_FILE" "$EXPECTED_PACKAGE" "$APP_ID" "$GITHUB_OUTPUT" <<'PY'
+          import json, re, sys
+          config_path, expected_package, listed_app_id, output_path = sys.argv[1:]
+          with open(config_path, encoding="utf-8") as handle:
+              config = json.load(handle)
+          project = config.get("project_info") or {}
+          clients = config.get("client") or []
+          matches = [
+              client for client in clients
+              if (client.get("client_info") or {}).get("android_client_info", {}).get("package_name")
+                 == expected_package
+          ]
+          if project.get("project_id") != "barberly-1f089":
+              raise SystemExit("Firebase SDK config resolved to a different Firebase project.")
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one SDK client for {expected_package}; found {len(matches)}.")
+          client_info = matches[0].get("client_info") or {}
+          app_id = client_info.get("mobilesdk_app_id", "")
+          api_keys = matches[0].get("api_key") or []
+          api_key = (api_keys[0] if api_keys else {}).get("current_key", "")
+          sender_id = str(project.get("project_number", ""))
+          if app_id != listed_app_id:
+              raise SystemExit("Firebase app list and SDK configuration returned different app IDs.")
+          if not api_key or not re.fullmatch(r"[0-9]+", sender_id):
+              raise SystemExit("Firebase SDK configuration is missing the required public client settings.")
+          if not app_id.startswith(f"1:{sender_id}:android:"):
+              raise SystemExit("Firebase Android app ID does not match the project's sender ID.")
+          with open(output_path, "a", encoding="utf-8") as handle:
+              handle.write(f"app_id={app_id}\\n")
+              handle.write(f"api_key={api_key}\\n")
+              handle.write(f"sender_id={sender_id}\\n")
+              handle.write("project_id=barberly-1f089\\n")
+          print(f"Verified registered Firebase Android app configuration for {expected_package}; values withheld.")
+          PY
+
       - name: Require stable release signing
-        if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_BARBER_APP_ID != ''
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -161,12 +329,12 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
       - name: Verify Firebase barber app configuration
-        if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_BARBER_APP_ID != ''
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
         env:
-          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
-          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          FIREBASE_APP_ID: ${{ vars.FIREBASE_BARBER_APP_ID }}
+          FIREBASE_API_KEY: ${{ steps.firebase_config.outputs.api_key }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ steps.firebase_config.outputs.sender_id }}
+          FIREBASE_PROJECT_ID: ${{ steps.firebase_config.outputs.project_id }}
+          FIREBASE_APP_ID: ${{ steps.firebase_config.outputs.app_id }}
         run: python3 ../../.github/scripts/verify-firebase-build-config.py
       - name: Validate Dart formatter parsing
         run: dart format --output=none lib test ../../packages/barberly_core/lib
@@ -175,12 +343,12 @@ jobs:
       - name: Run barber tests
         run: flutter test --reporter expanded
       - name: Build optimized release APKs
-        if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_BARBER_APP_ID != ''
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
         env:
-          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
-          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          FIREBASE_BARBER_APP_ID: ${{ vars.FIREBASE_BARBER_APP_ID }}
+          FIREBASE_API_KEY: ${{ steps.firebase_config.outputs.api_key }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ steps.firebase_config.outputs.sender_id }}
+          FIREBASE_PROJECT_ID: ${{ steps.firebase_config.outputs.project_id }}
+          FIREBASE_BARBER_APP_ID: ${{ steps.firebase_config.outputs.app_id }}
         run: |
           flutter build apk --release --tree-shake-icons \
             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
@@ -188,7 +356,7 @@ jobs:
             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
             --dart-define=FIREBASE_BARBER_APP_ID="$FIREBASE_BARBER_APP_ID"
       - name: Verify barber APK signature
-        if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_BARBER_APP_ID != ''
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
         id: verify-signature
         shell: bash
         run: |
@@ -207,7 +375,7 @@ jobs:
           fi
           echo "certificate_sha256=$CERT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
-        if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_BARBER_APP_ID != ''
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
         with:
           name: barberly-barber-release-apks
           path: apps/barber/build/app/outputs/flutter-apk/*.apk
@@ -215,7 +383,7 @@ jobs:
           retention-days: 14
 
   verify-release-signatures:
-    if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.FIREBASE_API_KEY != '' && vars.FIREBASE_MESSAGING_SENDER_ID != '' && vars.FIREBASE_CUSTOMER_APP_ID != '' && vars.FIREBASE_BARBER_APP_ID != ''
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
     name: Verify both apps share the same release signing key
     runs-on: ubuntu-latest
     needs: [customer, barber]
