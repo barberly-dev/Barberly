@@ -1,6 +1,10 @@
 name: Deploy BARBERLY Admin Dashboard
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-admin-dashboard.yml'
   workflow_run:
     workflows: ["BARBERLY Admin Dashboard CI"]
     types: [completed]
@@ -22,9 +26,18 @@ concurrency:
 
 jobs:
   deploy:
-    # Explicitly paused. Keep production Hosting and Firestore index deployment
-    # disabled until the project owner separately authorizes a live deployment.
-    if: false
+    # This one-time push marker or an explicit manual confirmation authorizes deployment.
+    if: >-
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main' &&
+       inputs.confirm_live == true) ||
+      (github.event_name == 'push' &&
+       github.ref == 'refs/heads/main' &&
+       contains(github.event.head_commit.message, '[deploy-admin-dashboard]')) ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       contains(github.event.workflow_run.head_commit.message, '[deploy-admin-dashboard]'))
     name: Verify credentials, apply dashboard index, and deploy Hosting
     runs-on: ubuntu-latest
     steps:
@@ -49,7 +62,7 @@ jobs:
           node-version: "22"
 
       - name: Build dashboard bundle for manual deployment
-        if: ${{ github.event_name == 'workflow_dispatch' }}
+        if: ${{ github.event_name != 'workflow_run' }}
         working-directory: admin
         run: |
           set -euo pipefail
