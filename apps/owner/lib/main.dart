@@ -403,6 +403,9 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     message('تم تحديث الاشتراك.');await refresh();
   }
 
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= 900;
     return PopScope(
       canPop: tab == 0,
       onPopInvokedWithResult: (didPop, result) {
