@@ -2,12 +2,12 @@
 
 Arabic RTL owner console connected to the existing Firebase project `barberly-1f089`.
 
-## BARBERLY 2.0.1 production scope
+## BARBERLY owner-console maintenance scope
 
 - Owner-only management of platform accounts, barber shops, reservations, and subscription/trial status.
 - New barber shops start with a server-timed 14-day trial.
 - Active barber plans are monthly or yearly; customer accounts remain free.
-- Owner controls support safe profile/status updates, in-platform account suspension/reactivation, shop operation settings, subscription dates/plans, and validated reservation transitions.
+- Owner controls support safe profile/status updates, in-platform account suspension/reactivation, reversible account/shop archiving, shop operation settings, subscription dates/plans, and validated reservation transitions.
 - Owner actions are recorded in an append-only audit log.
 - The owner console remains restricted to the verified, manually provisioned platform owner.
 - Customer/barber registration and login support email or Algerian phone plus password without email/SMS verification. This does not verify phone ownership; the barber must check the customer in person before accepting the private shop link.
@@ -28,7 +28,7 @@ The registered Firebase Web app is **BARBERLY Admin Dashboard**. Its public web 
 
 Firestore rules continue to deny browser-side administrative writes. The dashboard performs its supported owner actions directly through Firestore transactions under narrowly scoped owner checks in `firebase/firestore.rules`. The rules require a verified email and an `admins/{uid}` document with `role: "owner"`, validate changed fields, protect queue counters and active-reservation references during terminal transitions, and restrict `adminAuditLogs` to append-only owner writes.
 
-Suspension blocks BARBERLY features but does not disable Firebase Authentication. Hard deletion, changing owner privileges, billing collection, and customer subscriptions are intentionally excluded. Cloud Functions are not required for the Spark-compatible owner dashboard path and remain outside this release deployment.
+Suspension blocks BARBERLY features but does not disable Firebase Authentication. Hard deletion and changing owner privileges remain intentionally excluded. Reversible archive/restore is supported for accounts and shops; it preserves historical reservations, reviews, and audit records. Archiving a shop blocks new reservations through Firestore rules without deleting its data. Billing collection and customer subscriptions remain excluded. Cloud Functions are not required for the Spark-compatible owner dashboard path and remain outside this release deployment.
 
 ## Data limits
 
