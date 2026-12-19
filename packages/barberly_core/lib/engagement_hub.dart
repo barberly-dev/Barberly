@@ -473,6 +473,7 @@ class _HaircutArtwork extends CustomPainter {
           ..lineTo(119, 76)
           ..quadraticBezierTo(90, 68, 61, 78)
           ..close();
+        break;
       case 'classic':
         top
           ..moveTo(49, 91)
@@ -482,6 +483,7 @@ class _HaircutArtwork extends CustomPainter {
           ..quadraticBezierTo(117, 62, 106, 54)
           ..quadraticBezierTo(87, 71, 54, 73)
           ..close();
+        break;
       case 'slick':
         top
           ..moveTo(48, 91)
@@ -490,6 +492,7 @@ class _HaircutArtwork extends CustomPainter {
           ..quadraticBezierTo(124, 39, 105, 47)
           ..quadraticBezierTo(83, 65, 55, 76)
           ..close();
+        break;
       case 'curly':
         top
           ..moveTo(48, 91)
@@ -501,6 +504,7 @@ class _HaircutArtwork extends CustomPainter {
           ..lineTo(121, 79)
           ..quadraticBezierTo(91, 66, 58, 79)
           ..close();
+        break;
       case 'taper':
         top
           ..moveTo(49, 91)
@@ -510,6 +514,7 @@ class _HaircutArtwork extends CustomPainter {
           ..lineTo(119, 75)
           ..quadraticBezierTo(91, 64, 60, 78)
           ..close();
+        break;
       case 'crop':
         top
           ..moveTo(48, 91)
@@ -534,6 +539,7 @@ class _HaircutArtwork extends CustomPainter {
           ..lineTo(119, 78)
           ..quadraticBezierTo(90, 67, 59, 80)
           ..close();
+        break;
     }
     canvas.drawPath(top, hair);
     if (styleId == 'curly') {
@@ -563,7 +569,11 @@ class _HaircutArtwork extends CustomPainter {
     final eyes = Paint()..color = const Color(0xFF211A18);
     canvas.drawCircle(const Offset(75, 94), 2.6, eyes);
     canvas.drawCircle(const Offset(107, 94), 2.6, eyes);
-    canvas.drawLine(const Offset(91, 96), const Offset(88, 112), skinShade..strokeWidth = 2);
+    final noseLine = Paint()
+      ..color = const Color(0xFFB97959)
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(const Offset(91, 96), const Offset(88, 112), noseLine);
     canvas.drawArc(const Rect.fromLTWH(80, 111, 23, 13), .15, 2.8, false, line);
 
     // Small beard accents on the jawline.
