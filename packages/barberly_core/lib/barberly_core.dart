@@ -470,7 +470,7 @@ class _InfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(22),
       border: Border.all(color: _line),
     ),
@@ -482,10 +482,14 @@ class _InfoCard extends StatelessWidget {
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: const Color(0xFFEEF5E9),
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(16),
           ),
-          child: Icon(icon, color: const Color(0xFF285A4B), size: 24),
+          child: Icon(
+            icon,
+            color: Theme.of(context).colorScheme.primary,
+            size: 24,
+          ),
         ),
         const SizedBox(width: 14),
         Expanded(
@@ -2013,22 +2017,32 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                           Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFFF3D9),
+                              color: Theme.of(context).brightness == Brightness.dark
+                                  ? const Color(0xFF453A25)
+                                  : const Color(0xFFFFF3D9),
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
                                   color: _gold.withValues(alpha: 0.55)),
                             ),
-                            child: const Row(children: [
-                              Icon(Icons.notifications_active_rounded,
-                                  color: Color(0xFF9A6817), size: 26),
-                              SizedBox(width: 10),
+                            child: Row(children: [
+                              Icon(
+                                Icons.notifications_active_rounded,
+                                color: Theme.of(context).brightness == Brightness.dark
+                                    ? const Color(0xFFFFD98A)
+                                    : const Color(0xFF9A6817),
+                                size: 26,
+                              ),
+                              const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
                                   'الحلاق يناديك الآن! توجّه إلى المحل، دورك وصل.',
                                   style: TextStyle(
-                                      color: Color(0xFF76500F),
-                                      fontWeight: FontWeight.w800,
-                                      height: 1.45),
+                                    color: Theme.of(context).brightness == Brightness.dark
+                                        ? const Color(0xFFFFE8B8)
+                                        : const Color(0xFF76500F),
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.45,
+                                  ),
                                 ),
                               ),
                             ]),
@@ -2982,14 +2996,19 @@ class _ShopSubscriptionNotice extends StatelessWidget {
             : end == null
                 ? 'اشتراكك نشط.'
                 : 'الاشتراك صالح إلى ${MaterialLocalizations.of(context).formatMediumDate(end)}.';
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Card(
-      color: active ? const Color(0xFFF0F6E8) : const Color(0xFFFFF0ED),
+      color: active
+          ? (dark ? const Color(0xFF26382C) : const Color(0xFFF0F6E8))
+          : (dark ? const Color(0xFF402B2A) : const Color(0xFFFFF0ED)),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(children: [
           Icon(
             active ? Icons.workspace_premium_outlined : Icons.warning_amber_rounded,
-            color: active ? const Color(0xFF285A4B) : const Color(0xFFB54747),
+            color: active
+                ? (dark ? const Color(0xFFA9D58C) : const Color(0xFF285A4B))
+                : const Color(0xFFFF8A80),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -3816,7 +3835,9 @@ class _QueueCountdownState extends State<_QueueCountdown> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8F1E3),
+        color: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF332D22)
+            : const Color(0xFFF8F1E3),
         borderRadius: BorderRadius.circular(15),
         border: Border.all(color: _gold.withValues(alpha: 0.45)),
       ),
