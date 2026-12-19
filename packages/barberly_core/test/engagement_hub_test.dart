@@ -37,6 +37,24 @@ void main() {
     expect(find.text('Taper'), findsWidgets);
   });
 
+  testWidgets('quiz uses hair-texture fallback when no exact style matches',
+      (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: BarberlyEngagementHub()),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('مستقيم'));
+    await tester.tap(find.text('مستقيم'));
+    await tester.tap(find.text('بسيط وعملي'));
+    await tester.tap(find.text('اعرض اقتراحاتي'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('اقتراحات أولية — ناقشها مع حلاقك قبل الاختيار.'),
+        findsOneWidget);
+    expect(find.text('Mid Fade'), findsWidgets);
+  });
+
   testWidgets('saved haircut appears in favorites', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(home: BarberlyEngagementHub()),
