@@ -2106,16 +2106,18 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                               (shop['averageServiceMinutes'] as num?)?.toInt() ?? 20,
                           status: status,
                         ),
-                        const SizedBox(height: 8),
-                        OutlinedButton.icon(
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const BarberlyEngagementHub(),
+                        if (status == 'waiting') ...[
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const BarberlyEngagementHub(),
+                              ),
                             ),
+                            icon: const Icon(Icons.auto_awesome_rounded),
+                            label: const Text('استكشف قصّات جديدة أثناء الانتظار'),
                           ),
-                          icon: const Icon(Icons.auto_awesome_rounded),
-                          label: const Text('استكشف قصّات جديدة أثناء الانتظار'),
-                        ),
+                        ],
                         const SizedBox(height: 12),
                         _Metric(
                             value: _statusLabel(status),
