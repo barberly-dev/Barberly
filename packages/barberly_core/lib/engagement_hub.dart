@@ -16,6 +16,8 @@ class _BarberlyEngagementHubState extends State<BarberlyEngagementHub> {
   static const _favoritesKey = 'barberly_style_favorites_v1';
   static const _quizDoneKey = 'barberly_style_quiz_done_v1';
   static const _tipsReadKey = 'barberly_tips_read_v1';
+  static const _hairTypeKey = 'barberly_quiz_hair_type_v1';
+  static const _lookKey = 'barberly_quiz_look_v1';
 
   final Set<String> _favorites = {};
   final Set<String> _readTips = {};
@@ -57,6 +59,8 @@ class _BarberlyEngagementHubState extends State<BarberlyEngagementHub> {
         _favorites.addAll(prefs.getStringList(_favoritesKey) ?? const []);
         _readTips.addAll(prefs.getStringList(_tipsReadKey) ?? const []);
         _quizDone = prefs.getBool(_quizDoneKey) ?? false;
+        _hairType = prefs.getString(_hairTypeKey) ?? _hairType;
+        _look = prefs.getString(_lookKey) ?? _look;
         _loaded = true;
       });
     } catch (_) {
@@ -70,6 +74,8 @@ class _BarberlyEngagementHubState extends State<BarberlyEngagementHub> {
       await prefs.setStringList(_favoritesKey, _favorites.toList()..sort());
       await prefs.setStringList(_tipsReadKey, _readTips.toList()..sort());
       await prefs.setBool(_quizDoneKey, _quizDone);
+      await prefs.setString(_hairTypeKey, _hairType);
+      await prefs.setString(_lookKey, _look);
     } catch (_) {
       // The feature remains usable for this session if local storage is unavailable.
     }
@@ -87,10 +93,24 @@ class _BarberlyEngagementHubState extends State<BarberlyEngagementHub> {
     _saveLocalState();
   }
 
-  List<_HaircutStyle> get _recommendations => _styles
-      .where((style) =>
-          style.hairType == _hairType && style.look == _look)
-      .toList();
+  List<_HaircutStyle> get _recommendations {
+    final exact = _styles
+        .where((style) => style.hairType == _hairType && style.look == _look)
+        .toList();
+    if (exact.isNotEmpty) return exact;
+
+    // When no exact combination exists, prioritize matching hair texture
+    // rather than showing an empty recommendation panel.
+    final matchingHair = _styles
+        .where((style) => style.hairType == _hairType)
+        .toList();
+    if (matchingHair.isNotEmpty) return matchingHair.take(3).toList();
+
+    final matchingLook = _styles
+        .where((style) => style.look == _look)
+        .toList();
+    return matchingLook.take(3).toList();
+  }
 
   List<_HaircutStyle> get _visibleStyles {
     if (_category == 'المفضلة') {
