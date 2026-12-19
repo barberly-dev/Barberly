@@ -19,11 +19,11 @@ void main() {
     expect(find.text('اختَر القَصّة التي تشبهك'), findsOneWidget);
     expect(find.byType(CustomPaint), findsWidgets);
 
-    await tester.scrollUntilVisible(find.text('مستشار الستايل'), 260);
+    await tester.scrollUntilVisible(find.text('مستشار الستايل').first, 260, scrollable: find.byType(Scrollable).first);
     expect(find.text('مستشار الستايل'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('إنجازاتك'), 260);
+    await tester.scrollUntilVisible(find.text('إنجازاتك').first, 260, scrollable: find.byType(Scrollable).first);
     expect(find.text('إنجازاتك'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('نصائح الحلاق'), 260);
+    await tester.scrollUntilVisible(find.text('نصائح الحلاق').first, 260, scrollable: find.byType(Scrollable).first);
     expect(find.text('نصائح الحلاق'), findsOneWidget);
   });
 
@@ -34,7 +34,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('اعرض اقتراحاتي'), 260);
+    await tester.scrollUntilVisible(find.text('اعرض اقتراحاتي').first, 260, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('اعرض اقتراحاتي'));
     await tester.pumpAndSettle();
 
@@ -49,11 +49,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('مستقيم'), 260);
+    await tester.scrollUntilVisible(find.text('مستقيم').first, 260, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('مستقيم'));
-    await tester.scrollUntilVisible(find.text('بسيط وعملي'), 180);
+    await tester.scrollUntilVisible(find.text('بسيط وعملي').first, 180, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('بسيط وعملي'));
-    await tester.scrollUntilVisible(find.text('اعرض اقتراحاتي'), 180);
+    await tester.scrollUntilVisible(find.text('اعرض اقتراحاتي').first, 180, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('اعرض اقتراحاتي'));
     await tester.pumpAndSettle();
 
