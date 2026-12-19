@@ -266,7 +266,13 @@ jobs:
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
-          if [[ "$APP" == "barber" ]]; then APK=release-output/barberly-barber.apk; else APK=release-output/barberly-customer.apk; fi
+          if [[ "$APP" == "barber" ]]; then
+            APK=release-output/barberly-barber.apk
+          elif [[ "$APP" == "customer" ]]; then
+            APK=release-output/barberly-customer.apk
+          else
+            APK=release-output/barberly-owner.apk
+          fi
           "$APKSIGNER" verify --verbose "$APK"
           "$APKSIGNER" verify --print-certs "$APK"
           sha256sum "$APK"
@@ -378,7 +384,7 @@ jobs:
           "$AAPT" dump badging "$OWNER_APK" | grep -F "package: name='com.barberly.barberly_owner'"
           BARBER_CERT="$("$APKSIGNER" verify --print-certs "$BARBER_APK" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
           CUSTOMER_CERT="$("$APKSIGNER" verify --print-certs "$CUSTOMER_APK" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
-          OWNER_CERT="$("$APKSIGNER" verify --print-certs "$OWNER_APK" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:upper:]')"
+          OWNER_CERT="$("$APKSIGNER" verify --print-certs "$OWNER_APK" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
           test -n "$BARBER_CERT" && test -n "$CUSTOMER_CERT" && test -n "$OWNER_CERT"
           if [[ "$BARBER_CERT" != "$CUSTOMER_CERT" || "$OWNER_CERT" != "$CUSTOMER_CERT" ]]; then
             echo "::error::All three APKs must use the same established release signing certificate."
@@ -401,6 +407,7 @@ jobs:
           GH_TOKEN: ${{ secrets.BARBERLY_UPDATES_TOKEN }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          OWNER_VERSION: ${{ steps.release.outputs.owner_version }}
         run: |
           set -euo pipefail
           test -n "$GH_TOKEN" || { echo "::error::BARBERLY_UPDATES_TOKEN is required."; exit 1; }
@@ -422,7 +429,7 @@ jobs:
               release-output/barberly-owner.apk \
               --repo barberly-dev/BARBERLY-Updates \
               --title "BARBERLY $RELEASE_VERSION" \
-              --notes "BARBERLY Android release $RELEASE_VERSION. Signed APKs; SHA-256 verified by CI."
+              --notes "BARBERLY Android release $RELEASE_VERSION. Includes native BARBERLY Owner $OWNER_VERSION. All APKs signed with the verified shared release key; SHA-256 verified by CI."
           fi
           for APK_NAME in barberly-barber.apk barberly-customer.apk barberly-owner.apk; do
             ASSET_URL="$(gh release view "$RELEASE_TAG" --repo barberly-dev/BARBERLY-Updates --json assets --jq ".assets[] | select(.name == \"$APK_NAME\") | .url")"
@@ -437,16 +444,14 @@ jobs:
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           BARBER_SHA: ${{ steps.checksums.outputs.barber }}
           CUSTOMER_SHA: ${{ steps.checksums.outputs.customer }}
-          OWNER_SHA: ${{ steps.checksums.outputs.owner }}
         working-directory: updates
         run: |
           set -euo pipefail
           BARBER_URL="https://github.com/barberly-dev/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-barber.apk"
           CUSTOMER_URL="https://github.com/barberly-dev/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-customer.apk"
-          OWNER_URL="https://github.com/barberly-dev/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-owner.apk"
-          python3 - "$RELEASE_VERSION" "$RELEASE_BUILD" "$BARBER_URL" "$BARBER_SHA" "$CUSTOMER_URL" "$CUSTOMER_SHA" "$OWNER_URL" "$OWNER_SHA" <<'PY'
+          python3 - "$RELEASE_VERSION" "$RELEASE_BUILD" "$BARBER_URL" "$BARBER_SHA" "$CUSTOMER_URL" "$CUSTOMER_SHA" <<'PY'
           import json, pathlib, sys
-          version, build, barber_url, barber_sha, customer_url, customer_sha, owner_url, owner_sha = sys.argv[1:]
+          version, build, barber_url, barber_sha, customer_url, customer_sha = sys.argv[1:]
           manifests = {
               "barber.json": {
                   "enabled": True,
@@ -469,8 +474,6 @@ jobs:
                   "releaseNotes": f"BARBERLY للزبون {version} (build {build}). تحسينات الواجهة وإصلاحات."
               }
           }
-          release_notes = f"BARBERLY Owner {sys.argv[1]} · Native Flutter dashboard. APK SHA-256: {owner_sha}"
-          pathlib.Path("owner-release-notes.txt").write_text(release_notes + "\\n", encoding="utf-8")
           for filename, data in manifests.items():
               pathlib.Path(filename).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
