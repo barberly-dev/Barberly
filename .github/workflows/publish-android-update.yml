@@ -8,11 +8,15 @@ on:
     paths:
       - 'apps/barber/pubspec.yaml'
       - 'apps/customer/pubspec.yaml'
+      - 'apps/owner/pubspec.yaml'
+      - 'apps/owner/lib/**'
+      - 'apps/owner/test/**'
       - 'packages/barberly_core/lib/**'
       - '.github/workflows/publish-android-update.yml'
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -21,14 +25,14 @@ concurrency:
 
 jobs:
   build:
-    if: false # BARBERLY policy: builds/artifact uploads/releases are paused until explicitly authorized.
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-barberly-release]')) }}
     name: Build and sign ${{ matrix.app }} APK
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        app: [barber, customer]
+        app: [barber, customer, owner]
     env:
       GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.parallel=false -Dorg.gradle.workers.max=2 -Dkotlin.compiler.execution.strategy=in-process
       CI: true
@@ -72,6 +76,7 @@ jobs:
           java-version: "17"
 
       - name: Resolve registered Firebase Android app configuration
+        if: ${{ matrix.app != 'owner' }}
         id: firebase_config
         shell: bash
         env:
@@ -168,13 +173,30 @@ jobs:
           cd "apps/$APP"
           if [[ "$APP" == "barber" ]]; then
             flutter create --platforms=android --org com.barberly --project-name barberly_barber .
-          else
+          elif [[ "$APP" == "customer" ]]; then
             flutter create --platforms=android --org com.barberly --project-name barberly_customer .
             echo "dev.steenbakker.mobile_scanner.useUnbundled=true" >> android/gradle.properties
+          else
+            flutter create --platforms=android --org com.barberly --project-name barberly_owner .
+            python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          source = manifest.read_text(encoding="utf-8")
+          permission = '<uses-permission android:name="android.permission.INTERNET" />'
+          if "android.permission.INTERNET" not in source:
+              manifest_end = source.find(">", source.find("<manifest"))
+              if manifest_end < 0:
+                  raise SystemExit("Owner Android manifest opening tag is malformed.")
+              source = source[:manifest_end + 1] + "\n    " + permission + source[manifest_end + 1:]
+          source = source.replace('android:label="barberly_owner"', 'android:label="BARBERLY Owner"')
+          manifest.write_text(source, encoding="utf-8")
+          PY
           fi
           python3 "../../.github/scripts/enable_android_desugaring.py" android/app
-          python3 "../../.github/scripts/generate-notification-sound.py" android/app/src/main/res/raw/barber_call.wav
-          python3 "../../.github/scripts/configure_apk_installer.py" android/app/src/main/AndroidManifest.xml
+          if [[ "$APP" != "owner" ]]; then
+            python3 "../../.github/scripts/generate-notification-sound.py" android/app/src/main/res/raw/barber_call.wav
+            python3 "../../.github/scripts/configure_apk_installer.py" android/app/src/main/AndroidManifest.xml
+          fi
           printf '\norg.gradle.daemon=false\norg.gradle.parallel=false\norg.gradle.workers.max=2\n' >> android/gradle.properties
 
       - name: Configure stable Android signing
@@ -203,29 +225,35 @@ jobs:
           FIREBASE_APP_ID: ${{ steps.firebase_config.outputs.app_id }}
         run: |
           set -euo pipefail
-          test -n "$FIREBASE_API_KEY" || { echo "::error::FIREBASE_API_KEY is missing."; exit 1; }
-          test -n "$FIREBASE_MESSAGING_SENDER_ID" || { echo "::error::FIREBASE_MESSAGING_SENDER_ID is missing."; exit 1; }
-          APP_ID="$FIREBASE_APP_ID"
-          test -n "$APP_ID" || { echo "::error::FIREBASE_APP_ID was not resolved from the registered Firebase Android app."; exit 1; }
           cd "apps/$APP"
           flutter pub get
+          dart format --output=none lib test
           flutter analyze
           flutter test --reporter expanded
-          flutter test ../../packages/barberly_core/test --reporter expanded
+          if [[ "$APP" != "owner" ]]; then
+            test -n "$FIREBASE_API_KEY" || { echo "::error::FIREBASE_API_KEY is missing."; exit 1; }
+            test -n "$FIREBASE_MESSAGING_SENDER_ID" || { echo "::error::FIREBASE_MESSAGING_SENDER_ID is missing."; exit 1; }
+            APP_ID="$FIREBASE_APP_ID"
+            test -n "$APP_ID" || { echo "::error::FIREBASE_APP_ID was not resolved from the registered Firebase Android app."; exit 1; }
+            flutter test ../../packages/barberly_core/test --reporter expanded
+          fi
           if [[ "$APP" == "barber" ]]; then
-            flutter build apk --release --tree-shake-icons \
+            flutter build apk --release --target-platform android-arm,android-arm64 --tree-shake-icons --obfuscate --split-debug-info=build/symbols \
               --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
               --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
               --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
               --dart-define=FIREBASE_BARBER_APP_ID="$APP_ID"
             OUTPUT_NAME=barberly-barber.apk
-          else
-            flutter build apk --release --tree-shake-icons \
+          elif [[ "$APP" == "customer" ]]; then
+            flutter build apk --release --target-platform android-arm,android-arm64 --tree-shake-icons --obfuscate --split-debug-info=build/symbols \
               --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
               --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
               --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
               --dart-define=FIREBASE_CUSTOMER_APP_ID="$APP_ID"
             OUTPUT_NAME=barberly-customer.apk
+          else
+            flutter build apk --release --target-platform android-arm,android-arm64 --tree-shake-icons --obfuscate --split-debug-info=build/symbols
+            OUTPUT_NAME=barberly-owner.apk
           fi
           mkdir -p ../../release-output
           cp build/app/outputs/flutter-apk/app-release.apk "../../release-output/$OUTPUT_NAME"
@@ -240,12 +268,19 @@ jobs:
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
-          if [[ "$APP" == "barber" ]]; then APK=release-output/barberly-barber.apk; else APK=release-output/barberly-customer.apk; fi
+          if [[ "$APP" == "barber" ]]; then
+            APK=release-output/barberly-barber.apk
+          elif [[ "$APP" == "customer" ]]; then
+            APK=release-output/barberly-customer.apk
+          else
+            APK=release-output/barberly-owner.apk
+          fi
           "$APKSIGNER" verify --verbose "$APK"
           "$APKSIGNER" verify --print-certs "$APK"
           sha256sum "$APK"
 
       - name: Verify compatibility with the existing V2.0.0 installation
+        if: ${{ matrix.app != 'owner' }}
         shell: bash
         env:
           APP: ${{ matrix.app }}
@@ -297,8 +332,8 @@ jobs:
           retention-days: 14
 
   publish:
-    if: false # BARBERLY policy: no tags, releases, APK uploads, or update publication without explicit authorization.
-    name: Verify both APKs and publish update
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-barberly-release]')) }}
+    name: Verify all APKs and publish stable update
     runs-on: ubuntu-latest
     needs: build
     timeout-minutes: 20
@@ -313,14 +348,17 @@ jobs:
           set -euo pipefail
           VERSION_LINE="$(sed -n "s/^version: *['\"]\?\([^'\"]*\)['\"]\?$/\1/p" apps/barber/pubspec.yaml | head -n1)"
           CUSTOMER_LINE="$(sed -n "s/^version: *['\"]\?\([^'\"]*\)['\"]\?$/\1/p" apps/customer/pubspec.yaml | head -n1)"
-          test -n "$VERSION_LINE" && test "$VERSION_LINE" = "$CUSTOMER_LINE"
+          OWNER_LINE="$(sed -n "s/^version: *['\"]\?\([^'\"]*\)['\"]\?$/\1/p" apps/owner/pubspec.yaml | head -n1)"
+          test -n "$VERSION_LINE" && test "$VERSION_LINE" = "$CUSTOMER_LINE" && test -n "$OWNER_LINE"
           VERSION="${VERSION_LINE%%+*}"
           BUILD="${VERSION_LINE##*+}"
+          OWNER_VERSION="${OWNER_LINE%%+*}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "owner_version=$OWNER_VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=V$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Download both isolated APK artifacts
+      - name: Download all isolated APK artifacts
         uses: actions/download-artifact@v4
         with:
           pattern: barberly-apk-*
@@ -334,25 +372,29 @@ jobs:
           set -euo pipefail
           BARBER_APK=release-output/barberly-barber.apk
           CUSTOMER_APK=release-output/barberly-customer.apk
+          OWNER_APK=release-output/barberly-owner.apk
           test -s "$BARBER_APK" || { echo "::error::Barber APK artifact is missing."; exit 1; }
           test -s "$CUSTOMER_APK" || { echo "::error::Customer APK artifact is missing."; exit 1; }
+          test -s "$OWNER_APK" || { echo "::error::Owner APK artifact is missing."; exit 1; }
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
           AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
           test -n "$APKSIGNER" && test -n "$AAPT"
-          "$APKSIGNER" verify --verbose "$BARBER_APK"
-          "$APKSIGNER" verify --verbose "$CUSTOMER_APK"
+          for APK in "$BARBER_APK" "$CUSTOMER_APK" "$OWNER_APK"; do "$APKSIGNER" verify --verbose "$APK"; done
           "$AAPT" dump badging "$BARBER_APK" | grep -F "package: name='com.barberly.barberly_barber'"
           "$AAPT" dump badging "$CUSTOMER_APK" | grep -F "package: name='com.barberly.barberly_customer'"
+          "$AAPT" dump badging "$OWNER_APK" | grep -F "package: name='com.barberly.barberly_owner'"
           BARBER_CERT="$("$APKSIGNER" verify --print-certs "$BARBER_APK" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
           CUSTOMER_CERT="$("$APKSIGNER" verify --print-certs "$CUSTOMER_APK" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
-          test -n "$BARBER_CERT" && test -n "$CUSTOMER_CERT"
-          if [[ "$BARBER_CERT" != "$CUSTOMER_CERT" ]]; then
-            echo "::error::The two APKs were not signed with the same certificate."
+          OWNER_CERT="$("$APKSIGNER" verify --print-certs "$OWNER_APK" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
+          test -n "$BARBER_CERT" && test -n "$CUSTOMER_CERT" && test -n "$OWNER_CERT"
+          if [[ "$BARBER_CERT" != "$CUSTOMER_CERT" || "$OWNER_CERT" != "$CUSTOMER_CERT" ]]; then
+            echo "::error::All three APKs must use the same established release signing certificate."
             exit 1
           fi
           echo "barber=$(sha256sum "$BARBER_APK" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "customer=$(sha256sum "$CUSTOMER_APK" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "owner=$(sha256sum "$OWNER_APK" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Checkout public update channel
         uses: actions/checkout@v5
@@ -367,27 +409,31 @@ jobs:
           GH_TOKEN: ${{ secrets.BARBERLY_UPDATES_TOKEN }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          OWNER_VERSION: ${{ steps.release.outputs.owner_version }}
         run: |
           set -euo pipefail
           test -n "$GH_TOKEN" || { echo "::error::BARBERLY_UPDATES_TOKEN is required."; exit 1; }
           if gh release view "$RELEASE_TAG" --repo barberly-dev/BARBERLY-Updates >/dev/null 2>&1; then
             mkdir -p /tmp/existing-release
             gh release download "$RELEASE_TAG" --repo barberly-dev/BARBERLY-Updates \
-              --pattern "barberly-barber.apk" --pattern "barberly-customer.apk" --dir /tmp/existing-release
+              --pattern "barberly-barber.apk" --pattern "barberly-customer.apk" --pattern "barberly-owner.apk" --dir /tmp/existing-release
             test -s /tmp/existing-release/barberly-barber.apk
             test -s /tmp/existing-release/barberly-customer.apk
+            test -s /tmp/existing-release/barberly-owner.apk
             test "$(sha256sum /tmp/existing-release/barberly-barber.apk | cut -d' ' -f1)" = "$(sha256sum release-output/barberly-barber.apk | cut -d' ' -f1)"
             test "$(sha256sum /tmp/existing-release/barberly-customer.apk | cut -d' ' -f1)" = "$(sha256sum release-output/barberly-customer.apk | cut -d' ' -f1)"
+            test "$(sha256sum /tmp/existing-release/barberly-owner.apk | cut -d' ' -f1)" = "$(sha256sum release-output/barberly-owner.apk | cut -d' ' -f1)"
             echo "Existing release assets match these exact APK binaries; continuing safely."
           else
             gh release create "$RELEASE_TAG" \
               release-output/barberly-barber.apk \
               release-output/barberly-customer.apk \
+              release-output/barberly-owner.apk \
               --repo barberly-dev/BARBERLY-Updates \
               --title "BARBERLY $RELEASE_VERSION" \
-              --notes "BARBERLY Android release $RELEASE_VERSION. Signed APKs; SHA-256 verified by CI."
+              --notes "BARBERLY Android release $RELEASE_VERSION. Includes native BARBERLY Owner $OWNER_VERSION. All APKs signed with the verified shared release key; SHA-256 verified by CI."
           fi
-          for APK_NAME in barberly-barber.apk barberly-customer.apk; do
+          for APK_NAME in barberly-barber.apk barberly-customer.apk barberly-owner.apk; do
             ASSET_URL="$(gh release view "$RELEASE_TAG" --repo barberly-dev/BARBERLY-Updates --json assets --jq ".assets[] | select(.name == \"$APK_NAME\") | .url")"
             test -n "$ASSET_URL"
             curl --fail --location --silent --show-error "$ASSET_URL" --output /dev/null

@@ -118,6 +118,9 @@ class SparkBackend {
         'subscriptionStatus': 'trial',
         'plan': 'free',
         'trialStartedAt': FieldValue.serverTimestamp(),
+        // Firestore create rules require trial status, but an immediate explicit
+        // end keeps new shops inactive until the owner grants a trial or plan.
+        'trialEndsAt': FieldValue.serverTimestamp(),
         'queueCapacity': 25,
         'averageServiceMinutes': 20,
         'ratingCount': 0,
