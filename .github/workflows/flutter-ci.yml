@@ -1,4 +1,5 @@
 name: Flutter CI
+# One-time owner-authorized artifact build marker: [build-barberly-apks]
 
 on:
   push:
