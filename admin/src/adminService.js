@@ -139,6 +139,49 @@ async function updateSubscription({ db, actorUid, payload }) {
   });
 }
 
+
+async function archiveShop({ db, actorUid, payload, archived }) {
+  const shopId = requireText(payload.shopId, 'معرّف المحل', 1, 160);
+  const ref = doc(db, 'shops', shopId);
+  const queueRef = doc(db, 'shops', shopId, 'meta', 'queue');
+  const logRef = auditRef(db);
+  await runTransaction(db, async (tx) => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists()) throw new Error('المحل غير موجود.');
+    const queueSnapshot = await tx.get(queueRef);
+    const beforeData = snapshot.data();
+    if (archived && Number(queueSnapshot.data()?.activeCount || 0) > 0) {
+      throw new Error('لا يمكن حذف المحل الآن لوجود حجوزات نشطة. أنهِ الطابور أولاً.');
+    }
+    const changes = archived
+      ? { platformStatus: 'deleted', status: 'closed' }
+      : { platformStatus: 'active', status: 'closed' };
+    tx.update(ref, { ...changes, updatedAt: serverTimestamp(), updatedBy: actorUid });
+    writeAudit(tx, logRef, actorUid, archived ? 'shop.archive' : 'shop.restore',
+      'shop', shopId,
+      { platformStatus: beforeData.platformStatus || 'active', status: beforeData.status || 'closed' },
+      changes);
+  });
+}
+
+async function setAccountDeleted({ db, actorUid, payload, deleted }) {
+  const uid = requireText(payload.uid, 'معرّف الحساب', 1, 160);
+  if (uid === actorUid) throw new Error('لا يمكن حذف حساب المالك.');
+  const ref = doc(db, 'profiles', uid);
+  const logRef = auditRef(db);
+  await runTransaction(db, async (tx) => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists()) throw new Error('ملف الحساب غير موجود.');
+    const beforeData = snapshot.data();
+    const status = deleted ? 'deleted' : 'active';
+    tx.update(ref, { platformStatus: status, updatedAt: serverTimestamp() });
+    writeAudit(tx, logRef, actorUid, deleted ? 'account.delete' : 'account.restore',
+      'account', uid,
+      { platformStatus: beforeData.platformStatus || 'active' },
+      { platformStatus: status });
+  });
+}
+
 async function transitionReservation({ db, actorUid, payload }) {
   const shopId = requireText(payload.shopId, 'معرّف المحل', 1, 160);
   const reservationId = requireText(payload.reservationId, 'معرّف الحجز', 1, 160);
@@ -224,6 +267,14 @@ export async function performOwnerAction({ db, actorUid, name, payload }) {
       return updateAccount({ db, actorUid, payload });
     case 'adminSetAccountStatus':
       return updateAccount({ db, actorUid, payload, suspended: Boolean(payload.suspended) });
+    case 'adminDeleteAccount':
+      return setAccountDeleted({ db, actorUid, payload, deleted: true });
+    case 'adminRestoreAccount':
+      return setAccountDeleted({ db, actorUid, payload, deleted: false });
+    case 'adminArchiveShop':
+      return archiveShop({ db, actorUid, payload, archived: true });
+    case 'adminRestoreShop':
+      return archiveShop({ db, actorUid, payload, archived: false });
     case 'adminUpdateSubscription':
       return updateSubscription({ db, actorUid, payload });
     case 'adminTransitionReservation':
