@@ -343,3 +343,19 @@ footer {
 .danger-action{border-color:#f0ceca;color:#a33e43;background:#fff2f0}
 .audit-json{max-width:360px;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;text-align:left;font-size:10px}
 @media(max-width:520px){.admin-form{grid-template-columns:1fr}.admin-form .primary{grid-column:1}}
+
+
+/* Owner mobile-first action controls */
+.detail-actions .action-row{gap:10px}
+.detail-actions .action-row .export{min-height:44px;padding:10px 15px;font-size:12px}
+.detail-actions .admin-form .primary{min-height:48px;font-size:13px}
+.danger-action{border-color:#e9b9b5!important;color:#9f3037!important;background:#fff0ef!important}
+.danger-action:hover:not(:disabled){border-color:#d98b85!important;background:#ffe5e2!important}
+.form-hint{line-height:1.9}
+@media(max-width:680px){
+ .detail-actions .action-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .detail-actions .action-row .export{width:100%;min-height:48px;white-space:normal}
+ .detail-actions .action-row .export:last-child:nth-child(odd){grid-column:1/-1}
+ .detail-head h2{font-size:19px}
+ .detail-list>div{padding:14px 0}
+}
