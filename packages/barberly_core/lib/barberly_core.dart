@@ -2730,9 +2730,156 @@ class _CustomerVisitHistoryDialogState
           ),
         ),
         actions: [
+          TextButton.icon(
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => _CustomerNoteDialog(
+                shopId: widget.shopId,
+                customerId: widget.customerId,
+                phone: widget.phone,
+              ),
+            ),
+            icon: const Icon(Icons.edit_note_rounded),
+            label: const Text('ملاحظة'),
+          ),
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('إغلاق'),
+          ),
+        ],
+      );
+}
+
+class _CustomerNoteDialog extends StatefulWidget {
+  const _CustomerNoteDialog({
+    required this.shopId,
+    required this.customerId,
+    required this.phone,
+  });
+
+  final String shopId;
+  final String? customerId;
+  final String phone;
+
+  @override
+  State<_CustomerNoteDialog> createState() => _CustomerNoteDialogState();
+}
+
+class _CustomerNoteDialogState extends State<_CustomerNoteDialog> {
+  late final TextEditingController _note = TextEditingController();
+  bool _loading = true;
+  bool _saving = false;
+  String? _error;
+
+  String get _storageKey {
+    final identity = widget.customerId?.isNotEmpty == true
+        ? widget.customerId!
+        : normalizeAlgerianPhone(widget.phone);
+    return 'barberly_customer_note_v1_${widget.shopId}_$identity';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      if (mounted) {
+        setState(() {
+          _note.text = preferences.getString(_storageKey) ?? '';
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'تعذر فتح الملاحظات المحفوظة على هذا الجهاز.';
+        });
+      }
+    }
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final value = _note.text.trim();
+      if (value.isEmpty) {
+        await preferences.remove(_storageKey);
+      } else {
+        await preferences.setString(_storageKey, value);
+      }
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'تعذر حفظ الملاحظة. تحقق من مساحة الجهاز ثم أعد المحاولة.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('ملاحظة الزبون'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'تُحفظ هذه الملاحظة على هذا الهاتف فقط، ولا تُرفع إلى Firebase.',
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _note,
+                enabled: !_loading && !_saving,
+                minLines: 3,
+                maxLines: 5,
+                maxLength: 500,
+                textDirection: TextDirection.rtl,
+                decoration: const InputDecoration(
+                  hintText: 'مثلاً: يفضّل تدريجاً منخفضاً...',
+                  alignLabelWithHint: true,
+                ),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(color: Colors.red),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: (_loading || _saving) ? null : _save,
+            child: _saving
+                ? const _ButtonLoader()
+                : const Text('حفظ الملاحظة'),
           ),
         ],
       );
