@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -48,7 +49,7 @@ class _BarberlyEngagementHubState extends State<BarberlyEngagementHub> {
   @override
   void initState() {
     super.initState();
-    _loadLocalState();
+    unawaited(_loadLocalState());
   }
 
   Future<void> _loadLocalState() async {
@@ -85,7 +86,7 @@ class _BarberlyEngagementHubState extends State<BarberlyEngagementHub> {
     setState(() {
       if (!_favorites.add(id)) _favorites.remove(id);
     });
-    _saveLocalState();
+    unawaited(_saveLocalState());
   }
 
   void _markTipRead(String id) {
@@ -352,7 +353,7 @@ class _BarberlyEngagementHubState extends State<BarberlyEngagementHub> {
         FilledButton.icon(
           onPressed: () {
             setState(() => _quizDone = true);
-            _saveLocalState();
+            unawaited(_saveLocalState());
           },
           icon: const Icon(Icons.auto_awesome_rounded),
           label: const Text('اعرض اقتراحاتي'),
