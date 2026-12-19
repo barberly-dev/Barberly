@@ -91,12 +91,15 @@ class _BarberlyEngagementHubState extends State<BarberlyEngagementHub> {
       .toList();
 
   List<_HaircutStyle> get _visibleStyles {
-    final source = _category == 'المفضلة'
-        ? _styles.where((style) => _favorites.contains(style.id)).toList()
-        : _styles;
-    return _category == 'الكل'
-        ? source
-        : source.where((style) => style.category == _category).toList();
+    if (_category == 'المفضلة') {
+      return _styles
+          .where((style) => _favorites.contains(style.id))
+          .toList();
+    }
+    if (_category == 'الكل') return _styles;
+    return _styles
+        .where((style) => style.category == _category)
+        .toList();
   }
 
   @override
