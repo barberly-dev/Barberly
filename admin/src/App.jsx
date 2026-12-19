@@ -13,7 +13,7 @@ const pages = [
 ];
 const fmtDate = v => { if(!v)return '—'; const d=typeof v.toDate==='function'?v.toDate():new Date(v); return Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat('ar-DZ',{dateStyle:'medium',timeStyle:'short'}).format(d); };
 const dateValue = v => { if(!v)return 0; const d=typeof v.toDate==='function'?v.toDate():new Date(v); return Number.isNaN(d.getTime())?0:d.getTime(); };
-const label = s => ({open:'مفتوح',closed:'مغلق',break:'استراحة',waiting:'في الانتظار',called:'تم النداء',serving:'قيد الخدمة',completed:'مكتمل',cancelled:'ملغى',skipped:'لم يحضر',barber:'حلاق',customer:'زبون',active:'نشط',trial:'تجريبي',expired:'منتهٍ',suspended:'معلّق',free:'مجاني',monthly:'شهري',yearly:'سنوي'}[s]||s||'—');
+const label = s => ({open:'مفتوح',closed:'مغلق',break:'استراحة',waiting:'في الانتظار',called:'تم النداء',serving:'قيد الخدمة',completed:'مكتمل',cancelled:'ملغى',skipped:'لم يحضر',barber:'حلاق',customer:'زبون',active:'نشط',trial:'تجريبي',expired:'منتهٍ',suspended:'معلّق',archived:'مؤرشف',free:'مجاني',monthly:'شهري',yearly:'سنوي'}[s]||s||'—');
 const display = v => v===null||v===undefined||v===''?'—':typeof v==='object'?(v.toDate?fmtDate(v):JSON.stringify(v)):String(v);
 const csvCell = v => '"' + String(v??'').replaceAll('"','""') + '"';
 function downloadCsv(name, headers, rows) {
@@ -209,7 +209,11 @@ function AuditLogs({rows,loading,onRefresh}){
   'account.reactivate':'إعادة تفعيل حساب',
   'subscription.update':'تعديل اشتراك',
   'reservation.transition':'تغيير حالة حجز',
-  'account.profile.update':'تعديل بيانات حساب'
+  'account.profile.update':'تعديل بيانات حساب',
+  'account.archive':'أرشفة حساب',
+  'account.restore':'استعادة حساب',
+  'shop.archive':'أرشفة محل',
+  'shop.restore':'استعادة محل'
  };
  return <>
   <div className="page-title"><div><small>الأمان والمساءلة</small><h1>سجل العمليات الإدارية</h1><p>سجل متسلسل للعمليات التي نفذها المالك عبر قواعد Firestore المقيدة.</p></div><div className="title-actions"><b>{rows.length} سجل محمّل</b><button className="export" disabled={loading} onClick={onRefresh}><RefreshCw size={15}/> {loading?'جارٍ التحديث…':'تحديث السجل'}</button></div></div>
@@ -231,6 +235,7 @@ function Detail({item,onClose,onAction,busy}){
  const isAccount=item.kind==='حساب';
  const isReservation=item.kind==='حجز';
  const suspended=item.platformStatus==='suspended';
+ const archived=item.platformStatus==='archived';
  const [shopForm,setShopForm]=useState({name:item.name||'',city:item.city||'',phone:item.phone||'',averageServiceMinutes:String(item.averageServiceMinutes??20)});
  const [accountForm,setAccountForm]=useState({displayName:item.displayName||'',phoneNumber:item.phoneNumber||''});
  const [subscriptionForm,setSubscriptionForm]=useState({
@@ -272,7 +277,8 @@ function Detail({item,onClose,onAction,busy}){
      <label>متوسط مدة الخدمة (دقيقة)<input type="number" min="5" max="120" value={shopForm.averageServiceMinutes} onChange={e=>setShopForm({...shopForm,averageServiceMinutes:e.target.value})}/></label>
      <button className="primary" disabled={busy}>حفظ بيانات المحل</button>
     </form>
-    <div className="action-row"><button className="export" disabled={busy||item.status==='open'} onClick={()=>action('adminUpdateShop',{shopId,status:'open'})}>فتح المحل</button><button className="export" disabled={busy||item.status==='closed'} onClick={()=>action('adminUpdateShop',{shopId,status:'closed'})}>إغلاق المحل</button></div>
+    <div className="action-row"><button className="export" disabled={busy||item.status==='open'||archived} onClick={()=>action('adminUpdateShop',{shopId,status:'open'})}>فتح المحل</button><button className="export" disabled={busy||item.status==='closed'||archived} onClick={()=>action('adminUpdateShop',{shopId,status:'closed'})}>إغلاق المحل</button></div>
+    <div className="action-row archive-actions"><button className={'export '+(archived?'':'danger-action')} disabled={busy} onClick={()=>{if(window.confirm(archived?'استعادة المحل وإتاحته مجدداً؟':'أرشفة المحل وإيقاف الحجوزات الجديدة مع الاحتفاظ بالسجلات؟'))action(archived?'adminRestoreShop':'adminArchiveShop',{shopId});}}>{archived?'استعادة المحل':'أرشفة المحل'}</button><span className="form-hint">الأرشفة قابلة للاسترجاع ولا تحذف الحجوزات أو التقييمات أو بيانات المحل.</span></div>
    </div>}
    {isAccount&&<div className="detail-actions"><b>إدارة الحساب</b>
     <form className="admin-form" onSubmit={saveAccount}>
@@ -280,8 +286,8 @@ function Detail({item,onClose,onAction,busy}){
      <label>الهاتف الجزائري<input dir="ltr" value={accountForm.phoneNumber} onChange={e=>setAccountForm({...accountForm,phoneNumber:e.target.value})} maxLength={13} required/></label>
      <button className="primary" disabled={busy}>حفظ بيانات الحساب</button>
     </form>
-    <div className="action-row"><button className={'export '+(suspended?'':'danger-action')} disabled={busy} onClick={()=>{if(window.confirm(suspended?'إعادة تفعيل الحساب داخل BARBERLY؟':'تعليق الحساب داخل BARBERLY ومنعه من استخدام خدمات المنصة؟'))action('adminSetAccountStatus',{uid,suspended:!suspended});}}>{suspended?'إعادة تفعيل الحساب':'تعليق الحساب'}</button></div>
-    <p className="form-hint">التعليق يمنع استخدام خدمات BARBERLY، لكنه لا يعطّل حساب Firebase Authentication.</p>
+    <div className="action-row"><button className={'export '+(suspended?'':'danger-action')} disabled={busy||archived} onClick={()=>{if(window.confirm(suspended?'إعادة تفعيل الحساب داخل BARBERLY؟':'تعليق الحساب داخل BARBERLY ومنعه من استخدام خدمات المنصة؟'))action('adminSetAccountStatus',{uid,suspended:!suspended});}}>{suspended?'إعادة تفعيل الحساب':'تعليق الحساب'}</button><button className={'export '+(archived?'':'danger-action')} disabled={busy} onClick={()=>{if(window.confirm(archived?'استعادة الحساب من الأرشيف؟':'أرشفة الحساب ومنعه من استخدام خدمات BARBERLY مع الاحتفاظ بسجلاته؟'))action(archived?'adminRestoreAccount':'adminArchiveAccount',{uid});}}>{archived?'استعادة الحساب':'أرشفة الحساب'}</button></div>
+    <p className="form-hint">التعليق يمنع استخدام خدمات BARBERLY دون تعطيل Firebase Authentication. الأرشفة قابلة للاسترجاع ولا تمس سجل الحجوزات والتقييمات.</p>
    </div>}
    {isReservation&&<div className="detail-actions"><b>إدارة الحجز والطابور</b><div className="action-row">
     {(nextStates[item.status]||[]).map(status=><button key={status} className="export" disabled={busy} onClick={()=>{if(window.confirm('تأكيد تغيير حالة الحجز إلى '+label(status)+'؟'))action('adminTransitionReservation',{shopId:item.shopId,reservationId,status});}}>{label(status)}</button>)}
@@ -297,7 +303,7 @@ function Detail({item,onClose,onAction,busy}){
     <p className="form-hint">هذه إدارة لحالة الخطة وتواريخها فقط؛ لا توجد مدفوعات أو خصم آلي.</p>
    </div>}
    {busy&&<p className="detail-foot">جارٍ تنفيذ العملية وتحديث السجلات…</p>}
-   {!busy&&<p className="detail-foot">كل إجراء إداري يُسجل مع القيم السابقة واللاحقة. الحذف النهائي وتغيير صلاحية المالك خارج اللوحة.</p>}
+   {!busy&&<p className="detail-foot">كل إجراء إداري يُسجل مع القيم السابقة واللاحقة. الأرشفة ليست حذفاً نهائياً، وتغيير صلاحية المالك يبقى خارج اللوحة.</p>}
   </section>
  </div>;
 }
