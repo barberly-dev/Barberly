@@ -335,7 +335,12 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     ));
     if(ok!=true)return;
     if(name.text.trim().length<2||!RegExp(r'^\+213[0-9]{9}
-    return Directionality(textDirection:TextDirection.rtl,child:Scaffold(
+    return PopScope(
+      canPop: tab == 0,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && tab != 0) setState(() => tab = 0);
+      },
+      child: Directionality(textDirection:TextDirection.rtl,child:Scaffold(
       appBar:AppBar(title:Text('BARBERLY · '+titles[tab]),actions:[
         IconButton(tooltip:'تحديث',onPressed:loading?null:refresh,icon:const Icon(Icons.refresh)),
         IconButton(tooltip:'خروج',onPressed:()=>FirebaseAuth.instance.signOut(),icon:const Icon(Icons.logout)),
@@ -356,7 +361,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
             :page()),
         ])),
       ]),
-    ));
+    )));
   }
   Widget page(){
     switch(tab){case 0:return overview();case 1:return shopPage();case 2:return accountPage();case 3:return reservationPage();case 4:return subscriptionPage();case 5:return auditPage();case 6:return reportsPage();case 7:return updatesPage();default:return systemPage();}
