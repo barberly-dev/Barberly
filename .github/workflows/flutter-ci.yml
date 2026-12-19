@@ -26,6 +26,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  workflow-syntax:
+    name: Validate GitHub Actions workflow YAML
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Parse all workflow YAML files
+        shell: bash
+        run: |
+          set -euo pipefail
+          ruby -e 'require "yaml"; ARGV.each { |path| YAML.parse_file(path); puts "Valid YAML: #{path}" }' .github/workflows/*.yml
+
   customer:
     name: Customer release APK
     runs-on: ubuntu-latest
@@ -436,7 +447,7 @@ jobs:
               manifest_end = source.find(">", source.find("<manifest"))
               if manifest_end < 0:
                   raise SystemExit("Android manifest opening tag is malformed.")
-              source = source[:manifest_end + 1] + "\\n    " + permission + source[manifest_end + 1:]
+              source = source[:manifest_end + 1] + "\n    " + permission + source[manifest_end + 1:]
           source = source.replace('android:label="barberly_owner"', 'android:label="BARBERLY Owner"')
           manifest.write_text(source, encoding="utf-8")
           PY
