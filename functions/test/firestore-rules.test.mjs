@@ -165,7 +165,10 @@ test('customers can query only their own private reservation history', async () 
 test('a customer can rate only their own completed reservation once; same-shop members can read ratings', async () => {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const admin = context.firestore();
-    await setDoc(doc(admin, 'profiles/customer-1'), profile('customer-1'));
+    await setDoc(doc(admin, 'profiles/customer-1'), {
+      ...profile('customer-1'),
+      shopId: 'shop-a',
+    });
     await updateDoc(doc(admin, 'shops/shop-a/reservations/res-customer-1'), {
       status: 'completed',
     });
