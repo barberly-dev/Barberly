@@ -55,10 +55,12 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
           }
         },
         onPageStarted: (_) {
-          if (mounted) setState(() {
-            _failed = false;
-            _progress = 0;
-          });
+          if (mounted) {
+            setState(() {
+              _failed = false;
+              _progress = 0;
+            });
+          }
         },
         onWebResourceError: (error) {
           if (error.isForMainFrame == true && mounted) {
