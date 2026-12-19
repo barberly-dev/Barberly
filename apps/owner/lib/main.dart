@@ -505,7 +505,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         ? 'لا يوجد تاريخ انتهاء محدد'
         : daysLeft<0
             ? 'انتهى منذ ${daysLeft.abs()} يوم'
-            : 'متبقي ${daysLeft} يوم';
+            : 'متبقي $daysLeft يوم';
     final displayStatus=expiredByDate
         ? 'منتهٍ'
         : nearExpiry
@@ -562,8 +562,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         const SizedBox(height:12),
         for(var i=0;i<docs.length;i++)RecordCard(
           title:i==0?'تطبيق الحلاق':'تطبيق الزبون',
-          sub:'الإصدار: ${docs[i].data()?['latestVersion']??docs[i].data()?['version']??'غير منشور'}' +
-            '\\nرقم البناء: ${docs[i].data()?['buildNumber']??'—'}',
+          sub:'الإصدار: ${docs[i].data()?['latestVersion']??docs[i].data()?['version']??'غير منشور'}\nرقم البناء: ${docs[i].data()?['buildNumber']??'—'}',
           status:docs[i].exists?'بيانات متاحة':'لا توجد بيانات تحديث',
           icon:Icons.system_update,
         ),
