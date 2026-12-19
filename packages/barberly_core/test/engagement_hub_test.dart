@@ -36,6 +36,21 @@ void main() {
     expect(find.text('Taper'), findsWidgets);
   });
 
+  testWidgets('saved haircut appears in favorites', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: BarberlyEngagementHub()),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('أضف إلى المفضلة').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('المفضلة'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Low Fade'), findsOneWidget);
+    expect(find.text('لم تحفظ أي قَصّة بعد'), findsNothing);
+  });
+
   testWidgets('gallery category filters show favorites empty state',
       (tester) async {
     await tester.pumpWidget(
