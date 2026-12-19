@@ -457,8 +457,10 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
 
   Future<void> showShopDetails(Map<String, dynamic> shop) async {
     final shopId = shop['id'].toString();
-    final linked = profiles.where((profile) => profile['shopId'] == shopId).toList();
-    final barber = linked.isEmpty ? null : linked.first;
+    final ownerUid = shop['ownerId']?.toString();
+    final barberMatches = profiles.where((profile) =>
+        profile['id'] == ownerUid && profile['role'] == 'barber').toList();
+    final barber = barberMatches.isEmpty ? null : barberMatches.first;
     final rawEnd = shop['subscriptionStatus'] == 'trial'
         ? shop['trialEndsAt']
         : shop['subscriptionEndsAt'];
@@ -1021,7 +1023,7 @@ class _OwnerChartDay {
 }
 
 class _OwnerActivityChart extends StatelessWidget {
-  const _OwnerActivityChart({required this.days, super.key});
+  const _OwnerActivityChart({required this.days});
   final List<_OwnerChartDay> days;
 
   @override
