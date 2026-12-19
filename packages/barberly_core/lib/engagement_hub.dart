@@ -263,7 +263,7 @@ class _BarberlyEngagementHubState extends State<BarberlyEngagementHub> {
                       decoration: BoxDecoration(color: Colors.black.withValues(alpha: .35), borderRadius: BorderRadius.circular(20)),
                       child: Text(style.category, style: const TextStyle(color: Color(0xFFFFC66D), fontSize: 10, fontWeight: FontWeight.w800)),
                     )),
-                  const Center(child: Icon(Icons.person_outline_rounded, size: 76, color: Color(0xFFFFC66D))),
+                  Center(child: Icon(style.icon, size: 76, color: const Color(0xFFFFC66D))),
                   Positioned(left: 8, top: 8,
                     child: IconButton.filledTonal(
                       tooltip: favorite ? 'إزالة من المفضلة' : 'أضف إلى المفضلة',
