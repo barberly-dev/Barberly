@@ -16,17 +16,17 @@ import 'engagement_hub.dart';
 
 bool _darkModeEnabled = true;
 Color get _ink => _darkModeEnabled
-    ? const Color(0xFFEAF1EC)
+    ? const Color(0xFFF4F1EB)
     : const Color(0xFF14211F);
 const _gold = Color(0xFFFFB547);
 Color get _cream => _darkModeEnabled
-    ? const Color(0xFF101815)
+    ? const Color(0xFF0B0B0D)
     : const Color(0xFFF3F6F3);
 Color get _muted => _darkModeEnabled
-    ? const Color(0xFFAAB9B0)
+    ? const Color(0xFFB9B0A4)
     : const Color(0xFF73817C);
 Color get _line => _darkModeEnabled
-    ? const Color(0xFF34433B)
+    ? const Color(0xFF3A332C)
     : const Color(0xFFE1E9E3);
 
 const _themePreferenceKey = 'barberly_theme_mode_v1';
@@ -270,8 +270,8 @@ ThemeData _theme({bool dark = false}) {
       style: FilledButton.styleFrom(
         backgroundColor: dark ? const Color(0xFFFFB547) : forest,
         foregroundColor: dark ? const Color(0xFF17120B) : Colors.white,
-        disabledBackgroundColor: dark ? const Color(0xFF34443B) : const Color(0xFFDCE4DE),
-        disabledForegroundColor: dark ? const Color(0xFFAAB9B0) : const Color(0xFF8A9690),
+        disabledBackgroundColor: dark ? const Color(0xFF3A3025) : const Color(0xFFDCE4DE),
+        disabledForegroundColor: dark ? const Color(0xFFB9B0A4) : const Color(0xFF8A9690),
         minimumSize: const Size.fromHeight(60),
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -451,21 +451,25 @@ class _FirebaseSetupPage extends StatelessWidget {
 class _BrandMark extends StatelessWidget {
   const _BrandMark();
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Column(
     mainAxisSize: MainAxisSize.min,
     children: [
       Container(
         width: 84,
         height: 84,
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
+          gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF214F43), Color(0xFF102A25)],
+            colors: dark
+                ? const [Color(0xFF342419), Color(0xFF0B0B0D)]
+                : const [Color(0xFF214F43), Color(0xFF102A25)],
           ),
           borderRadius: BorderRadius.circular(28),
-          boxShadow: const [
-            BoxShadow(color: Color(0x26214F43), blurRadius: 28, offset: Offset(0, 13)),
+          boxShadow: [
+            BoxShadow(color: (dark ? const Color(0xFFFFB547) : const Color(0xFF214F43)).withValues(alpha: .14), blurRadius: 28, offset: const Offset(0, 13)),
           ],
         ),
         child: const Stack(
@@ -497,6 +501,7 @@ class _BrandMark extends StatelessWidget {
       ),
     ],
   );
+  }
 }
 
 class _InfoCard extends StatelessWidget {
@@ -3930,13 +3935,22 @@ class _WelcomeCard extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(22, 21, 22, 23),
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(28),
-      gradient: const LinearGradient(
+      gradient: LinearGradient(
         begin: Alignment.topRight,
         end: Alignment.bottomLeft,
-        colors: [Color(0xFF214F43), Color(0xFF102A25), Color(0xFF0D201D)],
+        colors: Theme.of(context).brightness == Brightness.dark
+            ? const [Color(0xFF342419), Color(0xFF191311), Color(0xFF0B0B0D)]
+            : const [Color(0xFF214F43), Color(0xFF102A25), Color(0xFF0D201D)],
       ),
-      boxShadow: const [
-        BoxShadow(color: Color(0x1F173D35), blurRadius: 24, offset: Offset(0, 12)),
+      boxShadow: [
+        BoxShadow(
+          color: (Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFFFFB547)
+                  : const Color(0xFF173D35))
+              .withValues(alpha: .12),
+          blurRadius: 24,
+          offset: const Offset(0, 12),
+        ),
       ],
     ),
     child: Stack(
@@ -4052,7 +4066,7 @@ class _MetricCard extends StatelessWidget {
             color: Theme.of(context).colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(14),
           ),
-          child: Icon(icon, color: const Color(0xFF315D4F), size: 21),
+          child: Icon(icon, color: Theme.of(context).colorScheme.primary, size: 21),
         ),
         const SizedBox(width: 10),
         Expanded(
