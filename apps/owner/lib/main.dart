@@ -2,14 +2,119 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const projectId = 'barberly-1f089';
 const forest = Color(0xFF173D35);
 const lime = Color(0xFFC6F36B);
 const canvas = Color(0xFFF3F6F3);
 
+const _ownerThemePreferenceKey = 'barberly_owner_theme_mode_v1';
+final ValueNotifier<ThemeMode> _ownerThemeMode = ValueNotifier<ThemeMode>(ThemeMode.light);
+
+Future<void> _loadOwnerTheme() async {
+  try {
+    final preferences = await SharedPreferences.getInstance();
+    _ownerThemeMode.value = preferences.getString(_ownerThemePreferenceKey) == 'dark'
+        ? ThemeMode.dark
+        : ThemeMode.light;
+  } catch (_) {
+    _ownerThemeMode.value = ThemeMode.light;
+  }
+}
+
+Future<void> _toggleOwnerTheme() async {
+  final next = _ownerThemeMode.value == ThemeMode.dark
+      ? ThemeMode.light
+      : ThemeMode.dark;
+  _ownerThemeMode.value = next;
+  try {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(
+      _ownerThemePreferenceKey,
+      next == ThemeMode.dark ? 'dark' : 'light',
+    );
+  } catch (_) {
+    // The selected theme remains active for the current session.
+  }
+}
+
+Widget _ownerThemeAction() => IconButton(
+  tooltip: _ownerThemeMode.value == ThemeMode.dark
+      ? 'التبديل إلى الوضع النهاري'
+      : 'التبديل إلى الوضع الليلي',
+  onPressed: _toggleOwnerTheme,
+  icon: Icon(_ownerThemeMode.value == ThemeMode.dark
+      ? Icons.light_mode_rounded
+      : Icons.dark_mode_rounded),
+);
+
+ThemeData _ownerTheme({bool dark = false}) {
+  final background = dark ? const Color(0xFF101815) : canvas;
+  final surface = dark ? const Color(0xFF1B2821) : Colors.white;
+  final foreground = dark ? const Color(0xFFEAF1EC) : const Color(0xFF14211F);
+  final muted = dark ? const Color(0xFFAAB9B0) : const Color(0xFF73817C);
+  final line = dark ? const Color(0xFF34433B) : const Color(0xFFE1E9E3);
+  final primary = dark ? const Color(0xFFA9D58C) : forest;
+  return ThemeData(
+    useMaterial3: true,
+    brightness: dark ? Brightness.dark : Brightness.light,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: dark ? const Color(0xFF2D604A) : forest,
+      brightness: dark ? Brightness.dark : Brightness.light,
+      primary: primary,
+      secondary: lime,
+      surface: surface,
+    ),
+    scaffoldBackgroundColor: background,
+    appBarTheme: AppBarTheme(
+      backgroundColor: background,
+      foregroundColor: foreground,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+    ),
+    cardTheme: CardThemeData(
+      color: surface,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: line),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: surface,
+      labelStyle: TextStyle(color: muted),
+      prefixIconColor: muted,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: line),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: line),
+      ),
+    ),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: surface,
+      selectedIconTheme: IconThemeData(color: primary),
+      unselectedIconTheme: IconThemeData(color: muted),
+      selectedLabelTextStyle: TextStyle(color: primary, fontWeight: FontWeight.w800),
+      unselectedLabelTextStyle: TextStyle(color: muted),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: dark ? const Color(0xFF29382F) : const Color(0xFF14211F),
+      contentTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+  );
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await _loadOwnerTheme();
   String? startupError;
   try {
     if (Firebase.apps.isEmpty) {
@@ -29,21 +134,30 @@ Future<void> main() async {
 class OwnerApp extends StatelessWidget {
   const OwnerApp({super.key, this.startupError});
   final String? startupError;
+
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'BARBERLY — المالك', debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(seedColor: forest, primary: forest, secondary: lime),
-      scaffoldBackgroundColor: canvas,
-      appBarTheme: const AppBarTheme(backgroundColor: canvas, foregroundColor: Color(0xFF14211F), elevation: 0),
-      cardTheme: CardThemeData(color: Colors.white, elevation: 0, margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Color(0xFFE1E9E3)))),
-      inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: Colors.white,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14))),
+  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+    valueListenable: _ownerThemeMode,
+    builder: (context, mode, _) => MaterialApp(
+      title: 'BARBERLY — المالك',
+      debugShowCheckedModeBanner: false,
+      theme: _ownerTheme(),
+      darkTheme: _ownerTheme(dark: true),
+      themeMode: mode,
+      home: startupError == null
+          ? const AuthGate()
+          : Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'تعذر تشغيل Firebase\\n$startupError',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ),
     ),
-    home: startupError == null ? const AuthGate() : Scaffold(body: Center(child: Padding(
-      padding: const EdgeInsets.all(24), child: Text('تعذر تشغيل Firebase\n$startupError', textAlign: TextAlign.center)))),
   );
 }
 
@@ -95,6 +209,7 @@ class _LoginViewState extends State<LoginView> {
   Widget build(BuildContext context) => Scaffold(body: SafeArea(child: Center(child: SingleChildScrollView(
     padding: const EdgeInsets.all(24), child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 430),
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Align(alignment: AlignmentDirectional.centerEnd, child: _ownerThemeAction()),
       Container(height: 78, alignment: Alignment.center, decoration: BoxDecoration(color: forest, borderRadius: BorderRadius.circular(24)),
         child: const Icon(Icons.content_cut, color: lime, size: 38)),
       const SizedBox(height: 22),
@@ -416,11 +531,12 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       },
       child: Directionality(textDirection:TextDirection.rtl,child:Scaffold(
       appBar:AppBar(title:Text('BARBERLY · ${titles[tab]}'),actions:[
+        _ownerThemeAction(),
         IconButton(tooltip:'تحديث',onPressed:loading?null:refresh,icon:const Icon(Icons.refresh)),
         IconButton(tooltip:'خروج',onPressed:()=>FirebaseAuth.instance.signOut(),icon:const Icon(Icons.logout)),
       ]),
       body:Row(children:[
-        if(wide)NavigationRail(backgroundColor:Colors.white,selectedIndex:tab,labelType:NavigationRailLabelType.all,
+        if(wide)NavigationRail(backgroundColor:Theme.of(context).colorScheme.surface,selectedIndex:tab,labelType:NavigationRailLabelType.all,
           onDestinationSelected:(i)=>setState(()=>tab=i),
           destinations:[for(var i=0;i<titles.length;i++)NavigationRailDestination(icon:Icon(icons[i]),label:Text(titles[i]))]),
         Expanded(child:Column(children:[
@@ -584,29 +700,87 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
 class StatCard extends StatelessWidget{
   const StatCard(this.title,this.value,this.icon,{super.key});
   final String title,value;final IconData icon;
-  @override Widget build(BuildContext context)=>Container(padding:const EdgeInsets.all(13),
-    decoration:BoxDecoration(color:Colors.white,border:Border.all(color:const Color(0xFFE1E9E3)),borderRadius:BorderRadius.circular(17)),
-    child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
-      Icon(icon,color:forest),Text(value,style:const TextStyle(fontSize:25,fontWeight:FontWeight.w900)),
-      Text(title,style:const TextStyle(fontSize:12,color:Colors.blueGrey,fontWeight:FontWeight.w700))]));
+  @override Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(17),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Icon(icon, color: theme.colorScheme.primary),
+          Text(value, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900)),
+          Text(title, style: theme.textTheme.bodySmall?.copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
+        ],
+      ),
+    );
+  }
 }
 class RecordCard extends StatelessWidget{
   const RecordCard({super.key,required this.title,required this.sub,required this.status,required this.icon,this.actions=const[]});
   final String title,sub,status;final IconData icon;final List<Widget> actions;
-  @override Widget build(BuildContext context)=>Card(child:Padding(padding:const EdgeInsets.all(13),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Row(children:[CircleAvatar(backgroundColor:const Color(0xFFEAF5D9),child:Icon(icon,color:forest)),const SizedBox(width:10),
-      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:const TextStyle(fontWeight:FontWeight.w900)),
-        Text(status,style:const TextStyle(color:Colors.blueGrey,fontSize:12))]))]),
-    const SizedBox(height:9),Text(sub,style:const TextStyle(color:Colors.blueGrey,fontSize:12,height:1.5)),
-    if(actions.isNotEmpty)...[const SizedBox(height:10),Wrap(spacing:6,runSpacing:6,children:actions)],
-  ])));
+  @override Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: theme.colorScheme.secondaryContainer,
+                  child: Icon(icon, color: theme.colorScheme.onSecondaryContainer),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900)),
+                      Text(status, style: theme.textTheme.bodySmall?.copyWith(fontSize: 12)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 9),
+            Text(sub, style: theme.textTheme.bodySmall?.copyWith(fontSize: 12, height: 1.5)),
+            if (actions.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Wrap(spacing: 6, runSpacing: 6, children: actions),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 class ActionButton extends StatelessWidget{
   const ActionButton(this.title,this.icon,this.tap,{super.key,this.danger=false});
   final String title;final IconData icon;final VoidCallback tap;final bool danger;
-  @override Widget build(BuildContext context)=>OutlinedButton.icon(onPressed:tap,icon:Icon(icon,size:16),label:Text(title),
-    style:OutlinedButton.styleFrom(foregroundColor:danger?Colors.red.shade700:forest,side:BorderSide(color:danger?Colors.red.shade200:const Color(0xFFE1E9E3)),
-      padding:const EdgeInsets.symmetric(horizontal:10,vertical:8),minimumSize:const Size(0,38),textStyle:const TextStyle(fontSize:12,fontWeight:FontWeight.w800)));
+  @override Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return OutlinedButton.icon(
+      onPressed: tap,
+      icon: Icon(icon, size: 16),
+      label: Text(title),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: danger ? scheme.error : scheme.primary,
+        side: BorderSide(color: danger ? scheme.error.withValues(alpha: 0.35) : scheme.outlineVariant),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        minimumSize: const Size(0, 44),
+        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
 }
 String statusLabel(String s)=>({'open':'مفتوح','closed':'مغلق','waiting':'في الانتظار','called':'تم النداء','serving':'قيد الخدمة','completed':'مكتمل','cancelled':'ملغى','skipped':'لم يحضر','trial':'تجريبي','active':'نشط','expired':'منتهٍ','monthly':'شهري','yearly':'سنوي','free':'مجاني','deleted':'محذوف','suspended':'معلّق'}[s]??s);
 String dateValue(dynamic v)=>v is Timestamp?v.toDate().toIso8601String().substring(0,10):'—';
