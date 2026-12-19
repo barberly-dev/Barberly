@@ -393,9 +393,9 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     final active=reservations.where((r)=>r['shopId']==s['id']&&['waiting','called','serving'].contains(r['status'])).length;
     return RecordCard(title:(s['name']??'محل بلا اسم').toString(),sub:(s['city']??'—').toString()+' · '+(s['phone']??'—').toString()+'\nID: '+s['id'].toString(),
       status:deleted?'محذوف':(s['status']??'مغلق').toString(),icon:Icons.store,actions:[
-        ActionButton('تعديل',Icons.edit,()=>editShop(s)),
+        if(!deleted)ActionButton('تعديل',Icons.edit,()=>editShop(s)),
         if(!deleted)ActionButton((s['status']=='open'?'إغلاق المحل':'فتح المحل'),Icons.store,()=>confirm('تغيير حالة المحل','هل تريد تغيير حالة المحل؟',()=>setShopStatus(s,s['status']=='open'?'closed':'open'))),
-        ActionButton('حذف',Icons.delete,()=>confirm('حذف المحل','سيُخفى المحل مع الاحتفاظ بسجلاته. الحجوزات النشطة: '+active.toString(),()=>shopArchive(s,true)),danger:true),
+        if(!deleted)ActionButton('حذف',Icons.delete,()=>confirm('حذف المحل','سيُخفى المحل مع الاحتفاظ بسجلاته. الحجوزات النشطة: '+active.toString(),()=>shopArchive(s,true)),danger:true),
         if(deleted)ActionButton('استعادة',Icons.restore,()=>confirm('استعادة المحل','سيبقى مغلقاً حتى تفتحه.',()=>shopArchive(s,false))),
       ]);
   }).toList());
@@ -404,10 +404,10 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     final status=(p['platformStatus']??'active').toString(), deleted=status=='deleted', suspended=status=='suspended';
     return RecordCard(title:(p['displayName']??'حساب').toString(),sub:(p['role']??'—').toString()+' · '+(p['phoneNumber']??'—').toString()+'\nUID: '+id,
       status:deleted?'محذوف':suspended?'معلّق':'نشط',icon:Icons.person,actions:self?[]:[
-        ActionButton('تعديل',Icons.edit,()=>editAccount(p)),
-        ActionButton('تعليق',Icons.pause,()=>confirm('تعليق الحساب','سيُمنع من خدمات BARBERLY دون تعطيل Firebase.',()=>accountStatus(p,'suspended')),danger:true),
-        ActionButton('تفعيل',Icons.check_circle,()=>confirm('تفعيل الحساب','إعادة السماح باستخدام المنصة؟',()=>accountStatus(p,'active'))),
-        ActionButton('حذف',Icons.delete,()=>confirm('حذف الحساب','حذف داخل BARBERLY فقط دون حذف مستخدم Firebase.',()=>accountStatus(p,'deleted')),danger:true),
+        if(!deleted)ActionButton('تعديل',Icons.edit,()=>editAccount(p)),
+        if(!deleted&&!suspended)ActionButton('تعليق',Icons.pause,()=>confirm('تعليق الحساب','سيُمنع من خدمات BARBERLY دون تعطيل Firebase.',()=>accountStatus(p,'suspended')),danger:true),
+        if(suspended)ActionButton('تفعيل',Icons.check_circle,()=>confirm('تفعيل الحساب','إعادة السماح باستخدام المنصة؟',()=>accountStatus(p,'active'))),
+        if(!deleted)ActionButton('حذف',Icons.delete,()=>confirm('حذف الحساب','حذف داخل BARBERLY فقط دون حذف مستخدم Firebase.',()=>accountStatus(p,'deleted')),danger:true),
         if(deleted)ActionButton('استعادة',Icons.restore,()=>confirm('استعادة الحساب','إعادة الحساب إلى المنصة؟',()=>accountStatus(p,'active'))),
       ]);
   }).toList());
