@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -416,8 +418,9 @@ class _HaircutArtwork extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final scale = (size.width / 180).clamp(0.1, 2.0);
+    final scale = math.min(size.width / 180, size.height / 180).clamp(0.1, 2.0).toDouble();
     canvas.save();
+    canvas.translate((size.width - 180 * scale) / 2, (size.height - 180 * scale) / 2);
     canvas.scale(scale);
     final skin = Paint()..color = const Color(0xFFD8A17D);
     final skinShade = Paint()..color = const Color(0xFFB97959);
