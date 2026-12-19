@@ -9,6 +9,9 @@ const forest = Color(0xFF173D35);
 const lime = Color(0xFFC6F36B);
 const canvas = Color(0xFFF3F6F3);
 
+DateTime _endOfSelectedDay(DateTime date) =>
+    DateTime(date.year, date.month, date.day, 23, 59, 59, 999);
+
 const _ownerThemePreferenceKey = 'barberly_owner_theme_mode_v1';
 final ValueNotifier<ThemeMode> _ownerThemeMode = ValueNotifier<ThemeMode>(ThemeMode.light);
 
@@ -492,12 +495,12 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         if(status=='trial')TextButton.icon(onPressed:()async{
           final d=await showDatePicker(context:ctx,initialDate:trialEnd.isBefore(DateTime.now())?DateTime.now():trialEnd,
             firstDate:DateTime.now(),lastDate:DateTime.now().add(const Duration(days:365)));
-          if(d!=null)setLocal(()=>trialEnd=d);
+          if(d!=null)setLocal(()=>trialEnd=_endOfSelectedDay(d));
         },icon:const Icon(Icons.event),label:Text('نهاية التجربة: ${dateOnly(trialEnd)}')),
         if(status=='active')TextButton.icon(onPressed:()async{
           final d=await showDatePicker(context:ctx,initialDate:subEnd.isBefore(DateTime.now())?DateTime.now():subEnd,
             firstDate:DateTime.now(),lastDate:DateTime.now().add(const Duration(days:1460)));
-          if(d!=null)setLocal(()=>subEnd=d);
+          if(d!=null)setLocal(()=>subEnd=_endOfSelectedDay(d));
         },icon:const Icon(Icons.event),label:Text('نهاية الاشتراك: ${dateOnly(subEnd)}')),
       ]),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حفظ'))],
