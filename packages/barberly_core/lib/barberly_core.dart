@@ -1768,6 +1768,10 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                         : 'المحل لا يستقبل الحجوزات حالياً',
                 status: !subscriptionActive ? 'الاشتراك منتهٍ' : open ? 'مفتوح' : 'مغلق',
                 isOpen: open),
+            const SizedBox(height: 12),
+            _ShopRatingSummary(shop: shop),
+            const SizedBox(height: 8),
+            _ShopReviewsList(shopId: widget.shopId, compact: true),
             const SizedBox(height: 16),
             StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
               stream: activeRef.snapshots(),
@@ -1920,6 +1924,8 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                 );
               },
             ),
+            const SizedBox(height: 18),
+            _CustomerHistorySection(shopId: widget.shopId, uid: widget.user.uid),
             const SizedBox(height: 18),
             const BarberlyUpdateCard(appId: 'customer'),
           ]);
@@ -2106,6 +2112,7 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
             _QueueTab(shopId: widget.shopId, shop: shop),
             _InvitationsTab(shopId: widget.shopId, shopName: shopName),
             _ShopSettingsTab(shopId: widget.shopId, shop: shop),
+            _ShopReviewsTab(shopId: widget.shopId, shop: shop),
           ]),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tab,
@@ -2118,6 +2125,8 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
                   icon: Icon(Icons.qr_code_2_rounded), label: 'دعوات QR'),
               NavigationDestination(
                   icon: Icon(Icons.tune_rounded), label: 'المحل'),
+              NavigationDestination(
+                  icon: Icon(Icons.star_rounded), label: 'التقييمات'),
             ],
           ),
         );
@@ -2125,6 +2134,511 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
     );
   }
 }
+
+
+class _RatingStars extends StatelessWidget {
+  const _RatingStars({required this.rating, this.size = 18});
+  final int rating;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: List.generate(
+          5,
+          (index) => Icon(
+            index < rating ? Icons.star_rounded : Icons.star_outline_rounded,
+            size: size,
+            color: const Color(0xFFE5A72E),
+          ),
+        ),
+      );
+}
+
+class _ShopRatingSummary extends StatelessWidget {
+  const _ShopRatingSummary({required this.shop});
+  final Map<String, dynamic> shop;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = (shop['ratingCount'] as num?)?.toInt() ?? 0;
+    final total = (shop['ratingTotal'] as num?)?.toInt() ?? 0;
+    final average = count > 0 ? total / count : 0.0;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            const Icon(Icons.star_rounded, color: Color(0xFFE5A72E), size: 30),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('تقييم الخدمة',
+                      style: TextStyle(color: _ink, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 3),
+                  Text(
+                    count == 0
+                        ? 'لا توجد تقييمات بعد'
+                        : '\${average.toStringAsFixed(1)} من 5 · \${count.toString()} تقييم',
+                    style: const TextStyle(color: _muted, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            if (count > 0) _RatingStars(rating: average.round()),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ShopReviewsList extends StatelessWidget {
+  const _ShopReviewsList({required this.shopId, this.compact = false});
+  final String shopId;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final query = FirebaseFirestore.instance
+        .collection('shops')
+        .doc(shopId)
+        .collection('reviews')
+        .orderBy('createdAt', descending: true)
+        .limit(compact ? 5 : 30);
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: query.snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const _InfoCard(
+            icon: Icons.error_outline,
+            title: 'تعذر تحميل التقييمات',
+            body: 'تحقق من اتصال الإنترنت ثم أعد المحاولة.',
+          );
+        }
+        if (!snapshot.hasData) {
+          return const Padding(
+            padding: EdgeInsets.all(12),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final docs = snapshot.data!.docs;
+        if (docs.isEmpty) {
+          return compact
+              ? const SizedBox.shrink()
+              : const _InfoCard(
+                  icon: Icons.star_outline_rounded,
+                  title: 'لا توجد تقييمات بعد',
+                  body: 'ستظهر تقييمات الزبائن بعد إكمال الخدمات.',
+                );
+        }
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!compact)
+                  const Text('آراء الزبائن',
+                      style: TextStyle(
+                          color: _ink, fontWeight: FontWeight.w900)),
+                if (!compact) const SizedBox(height: 8),
+                for (var index = 0; index < docs.length; index++) ...[
+                  if (index > 0) const Divider(height: 18),
+                  Builder(builder: (context) {
+                    final data = docs[index].data();
+                    final rawRating = data['rating'];
+                    final rating =
+                        rawRating is num ? rawRating.toInt().clamp(1, 5) : 0;
+                    final createdAt = data['createdAt'];
+                    final date = createdAt is Timestamp
+                        ? MaterialLocalizations.of(context)
+                            .formatMediumDate(createdAt.toDate())
+                        : 'تقييم حديث';
+                    return Row(
+                      children: [
+                        _RatingStars(rating: rating, size: 16),
+                        const Spacer(),
+                        Text(date,
+                            style: const TextStyle(
+                                color: _muted, fontSize: 11)),
+                      ],
+                    );
+                  }),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ShopReviewsTab extends StatelessWidget {
+  const _ShopReviewsTab({required this.shopId, required this.shop});
+  final String shopId;
+  final Map<String, dynamic> shop;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          const _WelcomeCard(
+            title: 'تقييمات الزبائن',
+            subtitle: 'التقييمات التي تركها زبائن محلك بعد إكمال الخدمة.',
+            status: 'شفاف',
+            isOpen: true,
+          ),
+          const SizedBox(height: 12),
+          _ShopRatingSummary(shop: shop),
+          _ShopReviewsList(shopId: shopId),
+        ],
+      );
+}
+
+class _CustomerHistorySection extends StatelessWidget {
+  const _CustomerHistorySection({required this.shopId, required this.uid});
+  final String shopId;
+  final String uid;
+
+  @override
+  Widget build(BuildContext context) {
+    final query = FirebaseFirestore.instance
+        .collection('shops')
+        .doc(shopId)
+        .collection('reservations')
+        .where('customerId', isEqualTo: uid)
+        .orderBy('createdAt', descending: true)
+        .limit(20);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('سجل زياراتي',
+            style: TextStyle(
+                color: _ink, fontWeight: FontWeight.w900, fontSize: 17)),
+        const SizedBox(height: 8),
+        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: query.snapshots(),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return const _InfoCard(
+                icon: Icons.error_outline,
+                title: 'تعذر تحميل سجل الزيارات',
+                body: 'تحقق من اتصال الإنترنت ثم أعد المحاولة.',
+              );
+            }
+            if (!snapshot.hasData) {
+              return const Padding(
+                padding: EdgeInsets.all(16),
+                child: Center(child: CircularProgressIndicator()),
+              );
+            }
+            final docs = snapshot.data!.docs;
+            if (docs.isEmpty) {
+              return const _InfoCard(
+                icon: Icons.history_rounded,
+                title: 'لا توجد زيارات سابقة',
+                body: 'ستظهر خدماتك المكتملة هنا.',
+              );
+            }
+            return Column(
+              children: docs
+                  .map((doc) => _CustomerHistoryTile(
+                        shopId: shopId,
+                        reservation: doc,
+                      ))
+                  .toList(),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _CustomerHistoryTile extends StatelessWidget {
+  const _CustomerHistoryTile({
+    required this.shopId,
+    required this.reservation,
+  });
+  final String shopId;
+  final QueryDocumentSnapshot<Map<String, dynamic>> reservation;
+
+  Future<void> _rate(BuildContext context) async {
+    final rating = await showDialog<int>(
+      context: context,
+      builder: (_) => const _RateReservationDialog(),
+    );
+    if (rating == null) return;
+    try {
+      await SparkBackend.submitRating(
+        uid: FirebaseAuth.instance.currentUser!.uid,
+        shopId: shopId,
+        reservationId: reservation.id,
+        rating: rating,
+      );
+      if (context.mounted) _showMessage(context, 'شكراً لك على تقييم الخدمة.');
+    } catch (error) {
+      if (context.mounted) _showMessage(context, _friendlyError(error));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = reservation.data();
+    final status = data['status'] as String? ?? '';
+    final createdAt = data['createdAt'];
+    final date = createdAt is Timestamp
+        ? MaterialLocalizations.of(context).formatMediumDate(createdAt.toDate())
+        : 'تاريخ غير متاح';
+    final reviewRef = FirebaseFirestore.instance
+        .collection('shops')
+        .doc(shopId)
+        .collection('reviews')
+        .doc(reservation.id);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: _cream,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                (data['queueNumber'] ?? '—').toString(),
+                style: const TextStyle(
+                    color: _ink, fontWeight: FontWeight.w900, fontSize: 17),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(date,
+                      style: const TextStyle(
+                          color: _ink, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 3),
+                  _StatusPill(status: status),
+                ],
+              ),
+            ),
+            if (status == 'completed')
+              StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                stream: reviewRef.snapshots(),
+                builder: (context, snapshot) {
+                  if (!snapshot.hasData) {
+                    return const SizedBox(
+                      width: 28,
+                      height: 28,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    );
+                  }
+                  final review = snapshot.data!.data();
+                  if (review != null) {
+                    final value = review['rating'];
+                    return _RatingStars(
+                      rating: value is num ? value.toInt().clamp(1, 5) : 0,
+                      size: 16,
+                    );
+                  }
+                  return TextButton(
+                    onPressed: () => _rate(context),
+                    child: const Text('قيّم الخدمة'),
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RateReservationDialog extends StatefulWidget {
+  const _RateReservationDialog();
+
+  @override
+  State<_RateReservationDialog> createState() =>
+      _RateReservationDialogState();
+}
+
+class _RateReservationDialogState extends State<_RateReservationDialog> {
+  int _rating = 5;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('كيف كانت الخدمة؟'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('اختر تقييماً من نجمة إلى خمس نجوم.'),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(
+                5,
+                (index) => IconButton(
+                  onPressed: () => setState(() => _rating = index + 1),
+                  icon: Icon(
+                    index < _rating
+                        ? Icons.star_rounded
+                        : Icons.star_outline_rounded,
+                    color: const Color(0xFFE5A72E),
+                    size: 30,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, _rating),
+            child: const Text('إرسال التقييم'),
+          ),
+        ],
+      );
+}
+
+Future<void> _showCustomerVisitHistory(
+  BuildContext context,
+  String shopId,
+  Map<String, dynamic> customer,
+) async {
+  final customerId = customer['customerId'] as String?;
+  final phone = customer['customerPhone'] as String? ?? '';
+  if ((customerId == null || customerId.isEmpty) &&
+      !_isValidAlgerianPhone(phone)) {
+    _showMessage(context, 'لا يوجد رقم أو حساب يمكن البحث به عن زيارات سابقة.');
+    return;
+  }
+  await showDialog<void>(
+    context: context,
+    builder: (_) => _CustomerVisitHistoryDialog(
+      shopId: shopId,
+      customerId: customerId,
+      phone: phone,
+      customerName: customer['customerName'] as String? ?? 'الزبون',
+    ),
+  );
+}
+
+class _CustomerVisitHistoryDialog extends StatefulWidget {
+  const _CustomerVisitHistoryDialog({
+    required this.shopId,
+    required this.customerId,
+    required this.phone,
+    required this.customerName,
+  });
+  final String shopId;
+  final String? customerId;
+  final String phone;
+  final String customerName;
+
+  @override
+  State<_CustomerVisitHistoryDialog> createState() =>
+      _CustomerVisitHistoryDialogState();
+}
+
+class _CustomerVisitHistoryDialogState
+    extends State<_CustomerVisitHistoryDialog> {
+  late final Future<QuerySnapshot<Map<String, dynamic>>> _history;
+
+  @override
+  void initState() {
+    super.initState();
+    final reservations = FirebaseFirestore.instance
+        .collection('shops')
+        .doc(widget.shopId)
+        .collection('reservations');
+    final query = widget.customerId != null && widget.customerId!.isNotEmpty
+        ? reservations.where('customerId', isEqualTo: widget.customerId)
+        : reservations.where('customerPhone',
+            isEqualTo: normalizeAlgerianPhone(widget.phone));
+    _history = query.orderBy('createdAt', descending: true).limit(50).get();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text('زيارات \${widget.customerName}'),
+        content: SizedBox(
+          width: 420,
+          child: FutureBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            future: _history,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Text('تعذر تحميل سجل الزيارات حالياً.');
+              }
+              if (!snapshot.hasData) {
+                return const Padding(
+                  padding: EdgeInsets.all(22),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              final docs = snapshot.data!.docs;
+              final completed =
+                  docs.where((doc) => doc.data()['status'] == 'completed').length;
+              if (docs.isEmpty) {
+                return const Text('لا توجد زيارات سابقة مسجلة لهذا الزبون.');
+              }
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('آخر \${docs.length} زيارة · \${completed} خدمة مكتملة',
+                      style: const TextStyle(
+                          color: _muted, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 10),
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: docs.length,
+                      separatorBuilder: (_, __) => const Divider(height: 12),
+                      itemBuilder: (context, index) {
+                        final data = docs[index].data();
+                        final createdAt = data['createdAt'];
+                        final date = createdAt is Timestamp
+                            ? MaterialLocalizations.of(context)
+                                .formatMediumDate(createdAt.toDate())
+                            : 'تاريخ غير متاح';
+                        return Row(
+                          children: [
+                            Expanded(child: Text(date)),
+                            Text('دور \${data['queueNumber'] ?? '—'}'),
+                            const SizedBox(width: 8),
+                            _StatusPill(
+                                status: data['status'] as String? ?? ''),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      );
 
 class _ShopSubscriptionNotice extends StatelessWidget {
   const _ShopSubscriptionNotice({required this.shop});
@@ -2228,12 +2742,23 @@ class _QueueTab extends StatelessWidget {
               ],
             ));
     if (confirmed == true && name.text.trim().isNotEmpty) {
+      if (phone.text.trim().isNotEmpty &&
+          !_isValidAlgerianPhone(phone.text)) {
+        if (context.mounted) {
+          _showMessage(context, 'أدخل رقم هاتف جزائرياً صحيحاً أو اترك الحقل فارغاً.');
+        }
+        name.dispose();
+        phone.dispose();
+        return;
+      }
       try {
         await SparkBackend.createWalkInReservation(
           uid: FirebaseAuth.instance.currentUser!.uid,
           shopId: shopId,
           customerName: name.text.trim(),
-          customerPhone: phone.text.trim(),
+          customerPhone: phone.text.trim().isEmpty
+              ? ''
+              : normalizeAlgerianPhone(phone.text),
         );
       } catch (e) {
         if (context.mounted) _showMessage(context, _friendlyError(e));
@@ -2383,6 +2908,15 @@ class _QueueTab extends StatelessWidget {
                         ]),
                         const SizedBox(height: 12),
                         Wrap(spacing: 8, runSpacing: 8, children: [
+                          if ((data['customerId'] is String &&
+                                  (data['customerId'] as String).isNotEmpty) ||
+                              _isValidAlgerianPhone(
+                                  data['customerPhone'] as String? ?? ''))
+                            _SmallAction(
+                                label: 'سجل الزبون',
+                                icon: Icons.history_rounded,
+                                onPressed: () => _showCustomerVisitHistory(
+                                    context, shopId, data)),
                           if (status == 'waiting')
                             _SmallAction(
                                 label: 'نادِ الزبون',
