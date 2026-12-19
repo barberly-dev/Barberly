@@ -39,14 +39,17 @@ Future<void> _toggleOwnerTheme() async {
   }
 }
 
-Widget _ownerThemeAction() => IconButton(
-  tooltip: _ownerThemeMode.value == ThemeMode.dark
-      ? 'التبديل إلى الوضع النهاري'
-      : 'التبديل إلى الوضع الليلي',
-  onPressed: _toggleOwnerTheme,
-  icon: Icon(_ownerThemeMode.value == ThemeMode.dark
-      ? Icons.light_mode_rounded
-      : Icons.dark_mode_rounded),
+Widget _ownerThemeAction() => ValueListenableBuilder<ThemeMode>(
+  valueListenable: _ownerThemeMode,
+  builder: (context, mode, _) => IconButton(
+    tooltip: mode == ThemeMode.dark
+        ? 'التبديل إلى الوضع النهاري'
+        : 'التبديل إلى الوضع الليلي',
+    onPressed: _toggleOwnerTheme,
+    icon: Icon(mode == ThemeMode.dark
+        ? Icons.light_mode_rounded
+        : Icons.dark_mode_rounded),
+  ),
 );
 
 ThemeData _ownerTheme({bool dark = false}) {
