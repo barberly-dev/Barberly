@@ -370,7 +370,7 @@ jobs:
           FIREBASE_PROJECT_ID: ${{ steps.firebase_config.outputs.project_id }}
           FIREBASE_BARBER_APP_ID: ${{ steps.firebase_config.outputs.app_id }}
         run: |
-          flutter build apk --release --target-platform android-arm,android-arm64 --tree-shake-icons \
+          flutter build apk --release --target-platform android-arm,android-arm64 --tree-shake-icons --obfuscate --split-debug-info=build/symbols \
             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
             --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
