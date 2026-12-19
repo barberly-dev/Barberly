@@ -13,7 +13,7 @@ const pages = [
 ];
 const fmtDate = v => { if(!v)return '—'; const d=typeof v.toDate==='function'?v.toDate():new Date(v); return Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat('ar-DZ',{dateStyle:'medium',timeStyle:'short'}).format(d); };
 const dateValue = v => { if(!v)return 0; const d=typeof v.toDate==='function'?v.toDate():new Date(v); return Number.isNaN(d.getTime())?0:d.getTime(); };
-const label = s => ({open:'مفتوح',closed:'مغلق',break:'استراحة',waiting:'في الانتظار',called:'تم النداء',serving:'قيد الخدمة',completed:'مكتمل',cancelled:'ملغى',skipped:'لم يحضر',barber:'حلاق',customer:'زبون',active:'نشط',trial:'تجريبي',expired:'منتهٍ',suspended:'معلّق',free:'مجاني',monthly:'شهري',yearly:'سنوي'}[s]||s||'—');
+const label = s => ({open:'مفتوح',closed:'مغلق',break:'استراحة',waiting:'في الانتظار',called:'تم النداء',serving:'قيد الخدمة',completed:'مكتمل',cancelled:'ملغى',skipped:'لم يحضر',barber:'حلاق',customer:'زبون',active:'نشط',trial:'تجريبي',expired:'منتهٍ',suspended:'معلّق',deleted:'محذوف من المنصة',free:'مجاني',monthly:'شهري',yearly:'سنوي'}[s]||s||'—');
 const display = v => v===null||v===undefined||v===''?'—':typeof v==='object'?(v.toDate?fmtDate(v):JSON.stringify(v)):String(v);
 const csvCell = v => '"' + String(v??'').replaceAll('"','""') + '"';
 function downloadCsv(name, headers, rows) {
@@ -158,15 +158,21 @@ export default function App(){
       <div className="panel"><div className="panel-head"><div><h3>حالة المحلات</h3><p>حالة التشغيل الحالية</p></div></div><Bar label="مفتوح" value={stats.open} total={Math.max(stats.shops,1)}/><Bar label="مغلق / استراحة" value={stats.shops-stats.open} total={Math.max(stats.shops,1)}/></div></div>
      <div className="panel"><div className="panel-head"><div><h3>أحدث الحجوزات</h3><p>آخر السجلات المتاحة من المحلات</p></div><button className="link" onClick={()=>setPage('reservations')}>عرض الكل ←</button></div><Reservations rows={data.reservations.slice(0,8)} shops={data.shops} onSelect={setDetail}/></div>
     </>}
-    {page==='shops'&&<DataTable title="إدارة المحلات" subtitle="ملفات المحلات وبيانات المالك والحالة والتشغيل." rows={data.shops} columns={[['name','اسم المحل'],['city','المدينة'],['status','الحالة'],['ratingAverage','متوسط التقييم'],['ratingCount','عدد التقييمات'],['ownerId','معرّف المالك'],['createdAt','تاريخ الإنشاء']]} searchKeys={['name','city','ownerId','id']} onSelect={setDetail} exportName="barberly-shops.csv"/>}
-    {page==='users'&&<DataTable title="إدارة الحسابات" subtitle="ملفات الحلاقين والزبائن والاتصال والارتباط بالمحل." rows={data.profiles} columns={[['displayName','الاسم'],['role','نوع الحساب'],['platformStatus','حالة المنصة'],['email','البريد الإلكتروني'],['phoneNumber','الهاتف'],['shopName','المحل المرتبط'],['createdAt','تاريخ التسجيل']]} searchKeys={['displayName','email','phoneNumber','uid','shopName']} onSelect={setDetail} exportName="barberly-accounts.csv"/>}
+    {page==='shops'&&<DataTable title="إدارة المحلات" subtitle="ملفات المحلات وبيانات المالك والحالة والتشغيل." rows={data.shops} columns={[['name','اسم المحل'],['city','المدينة'],['status','الحالة'],['ratingAverage','متوسط التقييم'],['ratingCount','عدد التقييمات'],['ownerId','معرّف المالك'],['createdAt','تاريخ الإنشاء']]} searchKeys={['name','city','ownerId','id']} onSelect={setDetail} exportName="barberly-shops.csv"
+      quickAction={r=>runAdminAction(r.platformStatus==='deleted'?'adminRestoreShop':'adminArchiveShop',{shopId:r.id})}
+      quickLabel={r=>r.platformStatus==='deleted'?'استعادة':'حذف'}
+      quickConfirm={r=>r.platformStatus==='deleted'?'استعادة هذا المحل إلى المنصة؟':'حذف هذا المحل من المنصة مع الاحتفاظ بسجلاته؟'}/>}
+    {page==='users'&&<DataTable title="إدارة الحسابات" subtitle="ملفات الحلاقين والزبائن والاتصال والارتباط بالمحل." rows={data.profiles} columns={[['displayName','الاسم'],['role','نوع الحساب'],['platformStatus','حالة المنصة'],['email','البريد الإلكتروني'],['phoneNumber','الهاتف'],['shopName','المحل المرتبط'],['createdAt','تاريخ التسجيل']]} searchKeys={['displayName','email','phoneNumber','uid','shopName']} onSelect={setDetail} exportName="barberly-accounts.csv"
+      quickAction={r=>runAdminAction(r.platformStatus==='deleted'?'adminRestoreAccount':'adminDeleteAccount',{uid:r.uid||r.id})}
+      quickLabel={r=>r.platformStatus==='deleted'?'استعادة':'حذف'}
+      quickConfirm={r=>r.platformStatus==='deleted'?'استعادة هذا الحساب؟':'حذف هذا الحساب من خدمات BARBERLY مع الاحتفاظ بسجله؟'}/>}
     {page==='reservations'&&<><div className="page-title"><div><small>مركز المتابعة</small><h1>الحجوزات والطوابير</h1><p>بحث حسب الزبون أو المحل أو رقم الدور والحالة.</p></div><button className="export" onClick={()=>downloadCsv('barberly-reservations.csv',['رقم الدور','الزبون','الهاتف','المحل','الحالة','المصدر','وقت الحجز'],data.reservations.map(r=>[r.queueNumber,r.customerName,r.customerPhone,r.shopId,label(r.status),r.source,fmtDate(r.createdAt)]))}><Download size={16}/> تصدير CSV</button></div><Reservations rows={data.reservations} shops={data.shops} searchable onSelect={setDetail}/></>}
     {page==='subscriptions'&&<Subscriptions shops={data.shops} onSelect={setDetail}/>}
     {page==='reports'&&<Reports data={data} stats={stats}/>}
     {page==='audit'&&<AuditLogs rows={auditLogs} loading={auditLoading} onRefresh={refreshAuditLogs}/>}
     {page==='updates'&&<><div className="page-title"><div><small>قناة الإصدارات الرسمية</small><h1>تحديثات التطبيقات</h1><p>متابعة الإصدارات وملفات التحديث ومسار النشر المعتمد.</p></div></div><div className="update-cards"><a href="https://github.com/barberly-dev/BARBERLY-Updates/releases" target="_blank" rel="noreferrer"><Scissors/><b>تطبيق الحلاق</b><span>الإصدارات المنشورة <ExternalLink size={15}/></span><small>ملف القناة: barber.json</small></a><a href="https://github.com/barberly-dev/BARBERLY-Updates/releases" target="_blank" rel="noreferrer"><Users/><b>تطبيق الزبون</b><span>الإصدارات المنشورة <ExternalLink size={15}/></span><small>ملف القناة: customer.json</small></a><a href="https://github.com/barberly-dev/BARBERLY-Updates/actions" target="_blank" rel="noreferrer"><Activity/><b>مسار نشر التحديثات</b><span>متابعة GitHub Actions وتشغيل النشر المعتمد <ExternalLink size={15}/></span><small>لا يتم نشر APK تلقائياً من لوحة المالك</small></a></div><div className="note"><ShieldCheck/><p>يقرأ التطبيقان ملفات JSON من مستودع BARBERLY-Updates الرسمي، ويتحقق كل تطبيق من رقم البناء ورابط HTTPS وبصمة SHA-256 قبل فتح ملف التثبيت. نشر تحديث جديد يبقى عبر مسار GitHub Actions المعتمد.</p></div></>}
     {page==='system'&&<><div className="page-title"><div><small>المراقبة التقنية</small><h1>حالة النظام والاتصال</h1><p>معلومات الاتصال ومصدر البيانات وآخر مزامنة.</p></div></div><div className="system-grid"><Info icon={ShieldCheck} title="مصادقة المالك" value="متحقق" note="البريد مؤكد وسجل admins/{UID} يحمل role = owner"/><Info icon={Database} title="قاعدة البيانات" value="Firestore" note="المشروع الحالي barberly-1f089 · europe-west1"/><Info icon={Clock3} title="آخر مزامنة" value={synced?fmtDate(synced):'لم تتم'} note="المزامنة يدوية عبر زر التحديث"/><Info icon={FileText} title="حدود القراءة" value="1000 / 500 / 500" note="حسابات / محلات / حجوزات في كل مزامنة"/></div><div className="note"><ShieldCheck/><p>تُنفّذ العمليات المحددة عبر معاملات Firestore وقواعد تحقق خاصة بالمالك، مع سجل تدقيق لا يقبل التعديل أو الحذف. لا يلزم تشغيل Cloud Functions لهذه العمليات.</p></div></>}
-    <footer>BARBERLY · لوحة الإدارة المركزية <span>لوحة المالك · 2.0.0</span></footer>
+    <footer>BARBERLY · لوحة الإدارة المركزية <span>لوحة المالك · 2.2.0</span></footer>
    </section>
   </main>
   {detail&&<Detail item={detail} onClose={()=>setDetail(null)} onAction={runAdminAction} busy={mutationBusy}/>}
@@ -174,14 +180,14 @@ export default function App(){
 }
 function Metric({icon:Icon,title,value,note}){return <article className="metric"><div><Icon size={20}/></div><span>{title}</span><b>{Number(value).toLocaleString('ar-DZ')}</b><small>{note}</small></article>}
 function Bar({label,value,total}){const pct=Math.min(100,Math.round(value/total*100));return <div className="bar-row"><div><span>{label}</span><b>{value.toLocaleString('ar-DZ')}</b></div><div className="bar-track"><i style={{width:pct+'%'}}/></div></div>}
-function DataTable({title,subtitle,rows,columns,searchKeys,onSelect,exportName}){
+function DataTable({title,subtitle,rows,columns,searchKeys,onSelect,exportName,quickAction,quickLabel,quickConfirm}){
  const [term,setTerm]=useState(''),[filter,setFilter]=useState('all');
  const rowFilterValues=r=>[r.status,r.platformStatus||(r.role?'active':null),r.role].filter(Boolean);
  const filterOptions=[...new Set(rows.flatMap(rowFilterValues))].sort();
  const filtered=rows.filter(r=>searchKeys.some(k=>String(r[k]??'').toLowerCase().includes(term.toLowerCase()))&&(filter==='all'||rowFilterValues(r).includes(filter)));
  return <><div className="page-title"><div><small>مركز الإدارة</small><h1>{title}</h1><p>{subtitle}</p></div><div className="title-actions"><b>{filtered.length} من {rows.length} سجل</b><button className="export" onClick={()=>downloadCsv(exportName,columns.map(c=>c[1]),filtered.map(r=>columns.map(c=>display(r[c[0]]))))}><Download size={15}/> تصدير</button></div></div>
  <div className="filters"><SearchBox value={term} onChange={setTerm}/><select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">كل الحالات والأنواع</option>{filterOptions.map(x=><option key={x} value={x}>{label(x)}</option>)}</select></div>
- <div className="table-wrap"><table><thead><tr>{columns.map(c=><th key={c[0]}>{c[1]}</th>)}<th>التفاصيل</th></tr></thead><tbody>{filtered.map(r=><tr key={r.id}>{columns.map(c=><td key={c[0]}>{['status','role','platformStatus'].includes(c[0])?<Pill value={c[0]==='platformStatus'?(r.platformStatus||'active'):r[c[0]]}/>:c[0].toLowerCase().includes('date')||c[0].endsWith('At')?fmtDate(r[c[0]]):display(r[c[0]])}</td>)}<td><button className="row-action" onClick={()=>onSelect({kind:title.includes('محلات')?'محل':'حساب',...r})}><Eye size={15}/> عرض</button></td></tr>)}</tbody></table>{!filtered.length&&<div className="empty">لا توجد نتائج مطابقة.</div>}</div></>;
+ <div className="table-wrap"><table><thead><tr>{columns.map(c=><th key={c[0]}>{c[1]}</th>)}<th>الإجراءات</th></tr></thead><tbody>{filtered.map(r=><tr key={r.id}>{columns.map(c=><td key={c[0]}>{['status','role','platformStatus'].includes(c[0])?<Pill value={c[0]==='platformStatus'?(r.platformStatus||'active'):r[c[0]]}/>:c[0].toLowerCase().includes('date')||c[0].endsWith('At')?fmtDate(r[c[0]]):display(r[c[0]])}</td>)}<td><div className="row-actions"><button className="row-action" onClick={()=>onSelect({kind:title.includes('محلات')?'محل':'حساب',...r})}><Eye size={15}/> تفاصيل</button>{quickAction&&<button className={'row-action '+(r.platformStatus==='deleted'?'':'danger-action')} onClick={()=>{if(window.confirm(quickConfirm(r)))quickAction(r);}}>{quickLabel(r)}</button>}</div></td></tr>)}</tbody></table>{!filtered.length&&<div className="empty">لا توجد نتائج مطابقة.</div>}</div></>;
 }
 function Reservations({rows,shops,searchable=false,onSelect}){
  const [term,setTerm]=useState(''),[status,setStatus]=useState('all');
@@ -209,7 +215,9 @@ function AuditLogs({rows,loading,onRefresh}){
   'account.reactivate':'إعادة تفعيل حساب',
   'subscription.update':'تعديل اشتراك',
   'reservation.transition':'تغيير حالة حجز',
-  'account.profile.update':'تعديل بيانات حساب'
+  'account.profile.update':'تعديل بيانات حساب',
+  'shop.archive':'حذف/أرشفة محل', 'shop.restore':'استعادة محل',
+  'account.delete':'حذف حساب من المنصة', 'account.restore':'استعادة حساب'
  };
  return <>
   <div className="page-title"><div><small>الأمان والمساءلة</small><h1>سجل العمليات الإدارية</h1><p>سجل متسلسل للعمليات التي نفذها المالك عبر قواعد Firestore المقيدة.</p></div><div className="title-actions"><b>{rows.length} سجل محمّل</b><button className="export" disabled={loading} onClick={onRefresh}><RefreshCw size={15}/> {loading?'جارٍ التحديث…':'تحديث السجل'}</button></div></div>
@@ -231,6 +239,7 @@ function Detail({item,onClose,onAction,busy}){
  const isAccount=item.kind==='حساب';
  const isReservation=item.kind==='حجز';
  const suspended=item.platformStatus==='suspended';
+ const deleted=item.platformStatus==='deleted';
  const [shopForm,setShopForm]=useState({name:item.name||'',city:item.city||'',phone:item.phone||'',averageServiceMinutes:String(item.averageServiceMinutes??20)});
  const [accountForm,setAccountForm]=useState({displayName:item.displayName||'',phoneNumber:item.phoneNumber||''});
  const [subscriptionForm,setSubscriptionForm]=useState({
@@ -272,7 +281,7 @@ function Detail({item,onClose,onAction,busy}){
      <label>متوسط مدة الخدمة (دقيقة)<input type="number" min="5" max="120" value={shopForm.averageServiceMinutes} onChange={e=>setShopForm({...shopForm,averageServiceMinutes:e.target.value})}/></label>
      <button className="primary" disabled={busy}>حفظ بيانات المحل</button>
     </form>
-    <div className="action-row"><button className="export" disabled={busy||item.status==='open'} onClick={()=>action('adminUpdateShop',{shopId,status:'open'})}>فتح المحل</button><button className="export" disabled={busy||item.status==='closed'} onClick={()=>action('adminUpdateShop',{shopId,status:'closed'})}>إغلاق المحل</button></div>
+    <div className="action-row"><button className="export" disabled={busy||item.status==='open'||deleted} onClick={()=>action('adminUpdateShop',{shopId,status:'open'})}>فتح المحل</button><button className="export" disabled={busy||item.status==='closed'||deleted} onClick={()=>action('adminUpdateShop',{shopId,status:'closed'})}>إغلاق المحل</button><button className={'export '+(deleted?'':'danger-action')} disabled={busy} onClick={()=>{if(window.confirm(deleted?'استعادة المحل إلى المنصة؟ سيبقى مغلقاً حتى تفتحه يدوياً.':'حذف المحل من المنصة وأرشفة سجلاته دون محو الحجوزات والتقييمات؟'))action(deleted?'adminRestoreShop':'adminArchiveShop',{shopId});}}>{deleted?'استعادة المحل':'حذف المحل'}</button></div><p className="form-hint">الحذف هنا آمن وقابل للاستعادة: يُخفى المحل عن الخدمة ولا تُمحى الحجوزات أو التقييمات التاريخية. لا يمكن أرشفة محل لديه أدوار نشطة.</p>
    </div>}
    {isAccount&&<div className="detail-actions"><b>إدارة الحساب</b>
     <form className="admin-form" onSubmit={saveAccount}>
@@ -280,8 +289,8 @@ function Detail({item,onClose,onAction,busy}){
      <label>الهاتف الجزائري<input dir="ltr" value={accountForm.phoneNumber} onChange={e=>setAccountForm({...accountForm,phoneNumber:e.target.value})} maxLength={13} required/></label>
      <button className="primary" disabled={busy}>حفظ بيانات الحساب</button>
     </form>
-    <div className="action-row"><button className={'export '+(suspended?'':'danger-action')} disabled={busy} onClick={()=>{if(window.confirm(suspended?'إعادة تفعيل الحساب داخل BARBERLY؟':'تعليق الحساب داخل BARBERLY ومنعه من استخدام خدمات المنصة؟'))action('adminSetAccountStatus',{uid,suspended:!suspended});}}>{suspended?'إعادة تفعيل الحساب':'تعليق الحساب'}</button></div>
-    <p className="form-hint">التعليق يمنع استخدام خدمات BARBERLY، لكنه لا يعطّل حساب Firebase Authentication.</p>
+    <div className="action-row">{!deleted&&<button className={'export '+(suspended?'':'danger-action')} disabled={busy} onClick={()=>{if(window.confirm(suspended?'إعادة تفعيل الحساب داخل BARBERLY؟':'تعليق الحساب داخل BARBERLY ومنعه من استخدام خدمات المنصة؟'))action('adminSetAccountStatus',{uid,suspended:!suspended});}}>{suspended?'إعادة تفعيل الحساب':'تعليق الحساب'}</button>}<button className={'export '+(deleted?'':'danger-action')} disabled={busy} onClick={()=>{if(window.confirm(deleted?'استعادة الحساب إلى BARBERLY؟':'حذف الحساب من خدمات BARBERLY؟ سيُمنع من الاستخدام مع الاحتفاظ بسجله التاريخي وإمكانية الاستعادة.'))action(deleted?'adminRestoreAccount':'adminDeleteAccount',{uid});}}>{deleted?'استعادة الحساب':'حذف الحساب'}</button></div>
+    <p className="form-hint">التعليق أو الحذف المنطقي يمنع استخدام خدمات BARBERLY، لكنه لا يحذف مستخدم Firebase Authentication ولا يمحو سجلاته التاريخية.</p>
    </div>}
    {isReservation&&<div className="detail-actions"><b>إدارة الحجز والطابور</b><div className="action-row">
     {(nextStates[item.status]||[]).map(status=><button key={status} className="export" disabled={busy} onClick={()=>{if(window.confirm('تأكيد تغيير حالة الحجز إلى '+label(status)+'؟'))action('adminTransitionReservation',{shopId:item.shopId,reservationId,status});}}>{label(status)}</button>)}
@@ -297,11 +306,11 @@ function Detail({item,onClose,onAction,busy}){
     <p className="form-hint">هذه إدارة لحالة الخطة وتواريخها فقط؛ لا توجد مدفوعات أو خصم آلي.</p>
    </div>}
    {busy&&<p className="detail-foot">جارٍ تنفيذ العملية وتحديث السجلات…</p>}
-   {!busy&&<p className="detail-foot">كل إجراء إداري يُسجل مع القيم السابقة واللاحقة. الحذف النهائي وتغيير صلاحية المالك خارج اللوحة.</p>}
+   {!busy&&<p className="detail-foot">كل إجراء إداري يُسجل مع القيم السابقة واللاحقة. الحذف من المنصة قابل للاستعادة ولا يمحو السجلات التاريخية أو حساب Firebase Authentication.</p>}
   </section>
  </div>;
 }
 function SearchBox({value,onChange,placeholder='ابحث في السجلات…'}){return <div className="search"><Search size={18}/><input value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder}/></div>}
-function Pill({value}){const good=['open','completed','barber','active'].includes(value);const bad=['closed','cancelled','skipped','expired'].includes(value);return <span className={'pill '+(good?'good':bad?'bad':'neutral')}>{label(value)}</span>}
+function Pill({value}){const good=['open','completed','barber','active'].includes(value);const bad=['closed','cancelled','skipped','expired','deleted'].includes(value);return <span className={'pill '+(good?'good':bad?'bad':'neutral')}>{label(value)}</span>}
 function Info({icon:Icon,title,value,note}){return <article className="info-card"><Icon size={21}/><span>{title}</span><b>{value}</b><small>{note}</small></article>}
 function Setup(){return <div className="login"><div className="setup"><div className="logo"><Scissors/> BARBERLY</div><h1>إعداد لوحة الإدارة</h1><p>سجّل تطبيق Web في Firebase ثم أضف إعداداته إلى ملف admin/.env. ستجد خطوات الإعداد في admin/README.md.</p></div></div>}

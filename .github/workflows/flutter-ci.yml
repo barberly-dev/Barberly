@@ -183,7 +183,7 @@ jobs:
           FIREBASE_PROJECT_ID: ${{ steps.firebase_config.outputs.project_id }}
           FIREBASE_CUSTOMER_APP_ID: ${{ steps.firebase_config.outputs.app_id }}
         run: |
-          flutter build apk --release --target-platform android-arm,android-arm64 --tree-shake-icons \
+          flutter build apk --release --target-platform android-arm,android-arm64 --tree-shake-icons --obfuscate --split-debug-info=build/symbols \
             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
             --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
@@ -370,7 +370,7 @@ jobs:
           FIREBASE_PROJECT_ID: ${{ steps.firebase_config.outputs.project_id }}
           FIREBASE_BARBER_APP_ID: ${{ steps.firebase_config.outputs.app_id }}
         run: |
-          flutter build apk --release --target-platform android-arm,android-arm64 --tree-shake-icons \
+          flutter build apk --release --target-platform android-arm,android-arm64 --tree-shake-icons --obfuscate --split-debug-info=build/symbols \
             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
             --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
@@ -402,23 +402,110 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+
+  owner:
+    needs: barber # Serialize Android builds and reuse the established release signing identity.
+    name: Owner dashboard Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      certificate_sha256: ${{ steps.verify-signature.outputs.certificate_sha256 }}
+    defaults:
+      run:
+        working-directory: apps/owner
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.5'
+          cache: true
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Configure owner Android project
+        run: |
+          flutter config --jdk-dir "$JAVA_HOME"
+          flutter create --platforms=android --org com.barberly --project-name barberly_owner .
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          source = manifest.read_text(encoding="utf-8")
+          permission = '<uses-permission android:name="android.permission.INTERNET" />'
+          if "android.permission.INTERNET" not in source:
+              manifest_end = source.find(">", source.find("<manifest"))
+              if manifest_end < 0:
+                  raise SystemExit("Android manifest opening tag is malformed.")
+              source = source[:manifest_end + 1] + "\\n    " + permission + source[manifest_end + 1:]
+          source = source.replace('android:label="barberly_owner"', 'android:label="BARBERLY Owner"')
+          manifest.write_text(source, encoding="utf-8")
+          PY
+      - name: Require stable release signing
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          REQUIRE_ANDROID_RELEASE_SIGNING: 'true'
+        run: python3 ../../.github/scripts/configure-android-signing.py
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Validate Dart formatting
+        run: dart format --output=none lib test
+      - name: Analyze owner app
+        run: flutter analyze
+      - name: Run owner app tests
+        run: flutter test --reporter expanded
+      - name: Build optimized owner APK
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
+        run: flutter build apk --release --target-platform android-arm,android-arm64 --tree-shake-icons --obfuscate --split-debug-info=build/symbols
+      - name: Verify owner APK signature
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
+        id: verify-signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          VERIFY_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+          CERT="$(printf '%s\\n' "$VERIFY_OUTPUT" | awk -F'certificate SHA-256 digest: ' '/certificate SHA-256 digest:/ {print $2; exit}' | tr -d ' :[:space:]' | tr '[:lower:]' '[:upper:]')"
+          [[ "$CERT" =~ ^[A-F0-9]{64}$ ]]
+          echo "certificate_sha256=$CERT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
+        with:
+          name: barberly-owner-release-apks
+          path: apps/owner/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
   verify-release-signatures:
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[build-barberly-apks]')) }}
-    name: Verify both apps share the same release signing key
+    name: Verify all BARBERLY apps share the same release signing key
     runs-on: ubuntu-latest
-    needs: [customer, barber]
+    needs: [customer, barber, owner]
     steps:
       - name: Compare APK signing certificate fingerprints
         env:
           CUSTOMER_CERT_SHA256: ${{ needs.customer.outputs.certificate_sha256 }}
           BARBER_CERT_SHA256: ${{ needs.barber.outputs.certificate_sha256 }}
+          OWNER_CERT_SHA256: ${{ needs.owner.outputs.certificate_sha256 }}
         shell: bash
         run: |
           set -euo pipefail
           test -n "$CUSTOMER_CERT_SHA256"
           test -n "$BARBER_CERT_SHA256"
+          test -n "$OWNER_CERT_SHA256"
           if [[ "$CUSTOMER_CERT_SHA256" != "$BARBER_CERT_SHA256" ]]; then
             echo "::error::Customer and barber APKs were signed with different certificates."
             exit 1
           fi
-          echo "Both APKs use the same release signing certificate: $CUSTOMER_CERT_SHA256"
+          if [[ "$OWNER_CERT_SHA256" != "$CUSTOMER_CERT_SHA256" ]]; then
+            echo "::error::Owner and customer APKs were signed with different certificates."
+            exit 1
+          fi
+          echo "All BARBERLY APKs use the same release signing certificate: $CUSTOMER_CERT_SHA256"

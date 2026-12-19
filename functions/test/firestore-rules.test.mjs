@@ -139,6 +139,89 @@ test('shop documents are readable only by current members', async () => {
   await assertFails(getDocs(collection(signedIn('outsider'), 'shops')));
 });
 
+
+test('platform owner can archive and restore a shop without deleting its history', async () => {
+  const owner = await platformOwner();
+  const shopRef = doc(owner, 'shops/shop-a');
+  const archiveLog = doc(owner, 'adminAuditLogs/shop-archive');
+  await assertSucceeds(runTransaction(owner, async (tx) => {
+    const snapshot = await tx.get(shopRef);
+    tx.update(shopRef, {
+      platformStatus: 'deleted',
+      status: 'closed',
+      updatedBy: 'platform-owner',
+      updatedAt: serverTimestamp(),
+    });
+    tx.set(archiveLog, {
+      action: 'shop.archive',
+      targetType: 'shop',
+      targetId: 'shop-a',
+      actorUid: 'platform-owner',
+      createdAt: serverTimestamp(),
+      before: { status: snapshot.data().status ?? 'closed' },
+      after: { platformStatus: 'deleted', status: 'closed' },
+    });
+  }));
+  await assertSucceeds(getDoc(shopRef));
+  await assertFails(getDoc(doc(signedIn('customer-1'), 'shops/shop-a')));
+  await assertSucceeds(getDoc(doc(signedIn('customer-1'), 'shops/shop-a/reservations/res-customer-1')));
+
+  await assertSucceeds(runTransaction(owner, async (tx) => {
+    const snapshot = await tx.get(shopRef);
+    tx.update(shopRef, {
+      platformStatus: 'active',
+      status: 'closed',
+      updatedBy: 'platform-owner',
+      updatedAt: serverTimestamp(),
+    });
+    tx.set(doc(owner, 'adminAuditLogs/shop-restore'), {
+      action: 'shop.restore',
+      targetType: 'shop',
+      targetId: 'shop-a',
+      actorUid: 'platform-owner',
+      createdAt: serverTimestamp(),
+      before: { platformStatus: snapshot.data().platformStatus },
+      after: { platformStatus: 'active', status: 'closed' },
+    });
+  }));
+  await assertSucceeds(getDoc(doc(signedIn('customer-1'), 'shops/shop-a')));
+});
+
+test('platform owner can remove a profile from platform access while preserving the record', async () => {
+  const owner = await platformOwner();
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'profiles/customer-1'), {
+      ...profile('customer-1'),
+      shopId: 'shop-a',
+      platformStatus: 'active',
+    });
+  });
+  await assertSucceeds(runTransaction(owner, async (tx) => {
+    const profileRef = doc(owner, 'profiles/customer-1');
+    const snapshot = await tx.get(profileRef);
+    tx.update(profileRef, {
+      platformStatus: 'deleted',
+      updatedAt: serverTimestamp(),
+    });
+    tx.set(doc(owner, 'adminAuditLogs/account-delete'), {
+      action: 'account.delete',
+      targetType: 'account',
+      targetId: 'customer-1',
+      actorUid: 'platform-owner',
+      createdAt: serverTimestamp(),
+      before: { platformStatus: snapshot.data().platformStatus },
+      after: { platformStatus: 'deleted' },
+    });
+  }));
+  await assertSucceeds(getDoc(doc(signedIn('customer-1'), 'profiles/customer-1')));
+  await assertFails(updateDoc(doc(signedIn('customer-1'), 'profiles/customer-1'), {
+    displayName: 'Should Be Blocked',
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(getDoc(doc(signedIn('customer-1'), 'shops/shop-a')));
+  await assertSucceeds(getDoc(doc(owner, 'profiles/customer-1')));
+});
+
 test('customers can read only their own reservation; only staff can list the queue', async () => {
   const customer = signedIn('customer-1');
   const barber = signedIn('barber-1');
