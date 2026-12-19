@@ -2203,6 +2203,7 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
           body: IndexedStack(index: _tab, children: [
             _QueueTab(shopId: widget.shopId, shop: shop),
             _InvitationsTab(shopId: widget.shopId, shopName: shopName),
+            _BarberStatsTab(shopId: widget.shopId),
             _ShopSettingsTab(shopId: widget.shopId, shop: shop),
             _ShopReviewsTab(shopId: widget.shopId, shop: shop),
           ]),
@@ -2215,6 +2216,8 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
                   label: 'الطابور'),
               NavigationDestination(
                   icon: Icon(Icons.qr_code_2_rounded), label: 'دعوات QR'),
+              NavigationDestination(
+                  icon: Icon(Icons.insights_rounded), label: 'الإحصائيات'),
               NavigationDestination(
                   icon: Icon(Icons.tune_rounded), label: 'المحل'),
               NavigationDestination(
@@ -3053,6 +3056,175 @@ class _QueueTab extends StatelessWidget {
   }
 }
 
+class _BarberStatsTab extends StatelessWidget {
+  const _BarberStatsTab({required this.shopId});
+  final String shopId;
+
+  DateTime? _dateOf(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return null;
+  }
+
+  String _dateLabel(dynamic value) {
+    final date = _dateOf(value);
+    if (date == null) return '—';
+    return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = FirebaseFirestore.instance
+        .collection('shops')
+        .doc(shopId)
+        .collection('reservations')
+        .orderBy('createdAt', descending: true)
+        .limit(500);
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: query.snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _InfoPage(
+            title: 'تعذر تحميل الإحصائيات',
+            message: _friendlyError(snapshot.error!),
+          );
+        }
+        if (!snapshot.hasData) return const _LoadingPage();
+
+        final records = snapshot.data!.docs;
+        final now = DateTime.now();
+        final todayStart = DateTime(now.year, now.month, now.day);
+        final weekStart = todayStart.subtract(const Duration(days: 6));
+        final todayRecords = records.where((doc) {
+          final created = _dateOf(doc.data()['createdAt']);
+          return created != null && !created.isBefore(todayStart);
+        }).toList();
+        final weekRecords = records.where((doc) {
+          final created = _dateOf(doc.data()['createdAt']);
+          return created != null && !created.isBefore(weekStart);
+        }).toList();
+        final completedToday = todayRecords
+            .where((doc) => doc.data()['status'] == 'completed')
+            .length;
+        final cancelledToday = todayRecords
+            .where((doc) => ['cancelled', 'skipped'].contains(doc.data()['status']))
+            .length;
+        final activeNow = records
+            .where((doc) => activeReservationStatuses.contains(doc.data()['status']))
+            .length;
+        final latestCompleted = records
+            .where((doc) => doc.data()['status'] == 'completed')
+            .take(10)
+            .toList();
+
+        return ListView(
+          padding: const EdgeInsets.all(18),
+          children: [
+            _WelcomeCard(
+              title: 'إحصائيات المحل',
+              subtitle: 'ملخص نشاط محلك وحجوزاته دون مشاركة بياناته مع محلات أخرى.',
+              status: 'آخر 7 أيام',
+              isOpen: true,
+            ),
+            const SizedBox(height: 14),
+            GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: MediaQuery.sizeOf(context).width >= 600 ? 4 : 2,
+              crossAxisSpacing: 9,
+              mainAxisSpacing: 9,
+              childAspectRatio: 1.5,
+              children: [
+                _MetricCard(
+                  value: todayRecords.length.toString(),
+                  label: 'حجوزات اليوم',
+                  icon: Icons.today_rounded,
+                ),
+                _MetricCard(
+                  value: completedToday.toString(),
+                  label: 'خدمات مكتملة اليوم',
+                  icon: Icons.check_circle_outline_rounded,
+                ),
+                _MetricCard(
+                  value: cancelledToday.toString(),
+                  label: 'ملغاة أو متخطاة',
+                  icon: Icons.event_busy_rounded,
+                ),
+                _MetricCard(
+                  value: activeNow.toString(),
+                  label: 'في الطابور الآن',
+                  icon: Icons.groups_rounded,
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(17),
+                child: Row(
+                  children: [
+                    const Icon(Icons.date_range_rounded, color: _gold, size: 26),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'نشاط آخر 7 أيام',
+                            style: TextStyle(fontWeight: FontWeight.w900),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${weekRecords.length} حجزاً خلال الفترة المعروضة',
+                            style: TextStyle(color: _muted, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'أحدث الخدمات المكتملة',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 9),
+            if (latestCompleted.isEmpty)
+              const _InfoCard(
+                icon: Icons.content_cut_outlined,
+                title: 'لا توجد خدمات مكتملة بعد',
+                body: 'ستظهر هنا أحدث الخدمات بعد إنهاء الأدوار.',
+              )
+            else
+              for (final doc in latestCompleted)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: const CircleAvatar(
+                      child: Icon(Icons.person_outline_rounded),
+                    ),
+                    title: Text(
+                      (doc.data()['customerName'] as String?)?.trim().isNotEmpty == true
+                          ? doc.data()['customerName'] as String
+                          : 'زبون',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    subtitle: Text(
+                      'الدور #${doc.data()['queueNumber'] ?? '—'} · ${_dateLabel(doc.data()['completedAt'] ?? doc.data()['createdAt'])}',
+                    ),
+                    trailing: const Icon(Icons.check_circle_rounded, color: Color(0xFF32966B)),
+                  ),
+                ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _InvitationsTab extends StatefulWidget {
   const _InvitationsTab({required this.shopId, required this.shopName});
   final String shopId;
@@ -3571,7 +3743,7 @@ class _MetricCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 15),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(21),
       border: Border.all(color: _line),
     ),
@@ -3581,7 +3753,7 @@ class _MetricCard extends StatelessWidget {
           width: 42,
           height: 42,
           decoration: BoxDecoration(
-            color: const Color(0xFFF0F5EC),
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(14),
           ),
           child: Icon(icon, color: const Color(0xFF315D4F), size: 21),
