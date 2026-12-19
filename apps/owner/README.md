@@ -16,8 +16,10 @@ React dashboard and does not use WebView.
 - Shop and account removal are reversible BARBERLY soft-delete operations.
   Firebase Authentication identities and business history are retained.
 - Shop archive is blocked while its queue has active reservations.
-- Arabic-first RTL Material 3 interface with refresh and native Android back
+- Arabic-first RTL Material 3 interface with persistent light/dark themes, accessible
+  contrast, larger administrative action targets, refresh, and native Android back
   navigation.
+- Release version: `2.3.0+14`; the owner package remains separate from barber and customer.
 
 ## Firebase safety
 
