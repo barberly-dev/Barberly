@@ -13,14 +13,95 @@ import 'auth_identity.dart';
 import 'notifications.dart';
 import 'spark_backend.dart';
 
-const _ink = Color(0xFF14211F);
+bool _darkModeEnabled = false;
+Color get _ink => _darkModeEnabled
+    ? const Color(0xFFEAF1EC)
+    : const Color(0xFF14211F);
 const _gold = Color(0xFFC6F36B);
-const _cream = Color(0xFFF3F6F3);
-const _muted = Color(0xFF73817C);
-const _line = Color(0xFFE1E9E3);
+Color get _cream => _darkModeEnabled
+    ? const Color(0xFF101815)
+    : const Color(0xFFF3F6F3);
+Color get _muted => _darkModeEnabled
+    ? const Color(0xFFAAB9B0)
+    : const Color(0xFF73817C);
+Color get _line => _darkModeEnabled
+    ? const Color(0xFF34433B)
+    : const Color(0xFFE1E9E3);
+
+const _themePreferenceKey = 'barberly_theme_mode_v1';
+final ValueNotifier<ThemeMode> _barberlyThemeMode =
+    ValueNotifier<ThemeMode>(ThemeMode.light);
+
+Future<void> _loadThemePreference() async {
+  try {
+    final preferences = await SharedPreferences.getInstance();
+    _darkModeEnabled = preferences.getString(_themePreferenceKey) == 'dark';
+    _barberlyThemeMode.value =
+        _darkModeEnabled ? ThemeMode.dark : ThemeMode.light;
+  } catch (_) {
+    _darkModeEnabled = false;
+    _barberlyThemeMode.value = ThemeMode.light;
+  }
+}
+
+Future<void> _persistThemePreference(ThemeMode mode) async {
+  try {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(
+      _themePreferenceKey,
+      mode == ThemeMode.dark ? 'dark' : 'light',
+    );
+  } catch (_) {
+    // Theme switching remains available for the current session.
+  }
+}
+
+void _toggleThemeMode() {
+  HapticFeedback.selectionClick();
+  final next = _barberlyThemeMode.value == ThemeMode.dark
+      ? ThemeMode.light
+      : ThemeMode.dark;
+  _darkModeEnabled = next == ThemeMode.dark;
+  _barberlyThemeMode.value = next;
+  unawaited(_persistThemePreference(next));
+}
+
+Widget _themeModeAction() => IconButton(
+      tooltip: _darkModeEnabled ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي',
+      onPressed: _toggleThemeMode,
+      icon: Icon(
+        _darkModeEnabled ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+      ),
+    );
 
 /// Reservation states that still occupy a place in the shop queue.
 const activeReservationStatuses = <String>['waiting', 'called', 'serving'];
+
+/// Returns completed reservations ordered by the time the service finished.
+/// Older records without completedAt fall back to createdAt.
+List<Map<String, dynamic>> sortCompletedReservationRecords(
+  Iterable<Map<String, dynamic>> records,
+) {
+  DateTime? dateOf(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return null;
+  }
+
+  final completed = records
+      .where((record) => record['status'] == 'completed')
+      .toList();
+  completed.sort((a, b) {
+    final aDate = dateOf(a['completedAt']) ??
+        dateOf(a['createdAt']) ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+    final bDate = dateOf(b['completedAt']) ??
+        dateOf(b['createdAt']) ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+    return bDate.compareTo(aDate);
+  });
+  return completed;
+}
 
 /// Returns true at the exact expiry millisecond, matching the trusted backend.
 bool isInvitationExpired(int expiresAtMillis, {int? nowMillis}) =>
@@ -46,6 +127,7 @@ String normalizeAlgerianPhone(String input) {
 class BarberlyFirebase {
   static String? error;
   static Future<bool> initialize({required String appId}) async {
+    await _loadThemePreference();
     const apiKey = String.fromEnvironment('FIREBASE_API_KEY');
     const senderId = String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID');
     const projectId = String.fromEnvironment('FIREBASE_PROJECT_ID',
@@ -73,74 +155,94 @@ class BarberlyFirebase {
   }
 }
 
-ThemeData _theme() {
-  const forest = Color(0xFF173D35);
-  const surface = Color(0xFFFFFFFF);
+ThemeData _theme({bool dark = false}) {
+  const lightForest = Color(0xFF173D35);
+  const darkForest = Color(0xFF2D604A);
+  const lightSurface = Color(0xFFFFFFFF);
+  const darkSurface = Color(0xFF1B2821);
+  const lightBackground = Color(0xFFF3F6F3);
+  const darkBackground = Color(0xFF101815);
+  const lightInk = Color(0xFF14211F);
+  const darkInk = Color(0xFFEAF1EC);
+  const lightMuted = Color(0xFF73817C);
+  const darkMuted = Color(0xFFAAB9B0);
+  const lightLine = Color(0xFFE1E9E3);
+  const darkLine = Color(0xFF34433B);
+
+  final forest = dark ? darkForest : lightForest;
+  final primary = dark ? const Color(0xFFA9D58C) : lightForest;
+  final surface = dark ? darkSurface : lightSurface;
+  final background = dark ? darkBackground : lightBackground;
+  final ink = dark ? darkInk : lightInk;
+  final muted = dark ? darkMuted : lightMuted;
+  final line = dark ? darkLine : lightLine;
   final scheme = ColorScheme.fromSeed(
     seedColor: forest,
-    brightness: Brightness.light,
-    primary: forest,
+    brightness: dark ? Brightness.dark : Brightness.light,
+    primary: primary,
     secondary: _gold,
     surface: surface,
-    error: const Color(0xFFB54747),
+    error: const Color(0xFFFF8A80),
   );
+
   return ThemeData(
     useMaterial3: true,
+    brightness: dark ? Brightness.dark : Brightness.light,
     colorScheme: scheme,
-    scaffoldBackgroundColor: _cream,
+    scaffoldBackgroundColor: background,
     visualDensity: VisualDensity.standard,
-    appBarTheme: const AppBarTheme(
-      backgroundColor: _cream,
-      foregroundColor: _ink,
+    appBarTheme: AppBarTheme(
+      backgroundColor: background,
+      foregroundColor: ink,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
       titleTextStyle: TextStyle(
-        color: _ink,
+        color: ink,
         fontSize: 20,
         fontWeight: FontWeight.w900,
         letterSpacing: -0.4,
       ),
-      iconTheme: IconThemeData(color: _ink),
+      iconTheme: IconThemeData(color: ink),
     ),
-    textTheme: const TextTheme(
-      displaySmall: TextStyle(color: _ink, fontWeight: FontWeight.w900, height: 1.12, letterSpacing: -1),
-      headlineSmall: TextStyle(color: _ink, fontWeight: FontWeight.w900, height: 1.2, letterSpacing: -0.4),
-      titleLarge: TextStyle(color: _ink, fontWeight: FontWeight.w900, letterSpacing: -0.3),
-      titleMedium: TextStyle(color: _ink, fontWeight: FontWeight.w800),
-      titleSmall: TextStyle(color: _ink, fontWeight: FontWeight.w800),
-      bodyLarge: TextStyle(color: _ink, height: 1.5),
-      bodyMedium: TextStyle(color: _muted, height: 1.5),
-      bodySmall: TextStyle(color: _muted, height: 1.45),
+    textTheme: TextTheme(
+      displaySmall: TextStyle(color: ink, fontWeight: FontWeight.w900, height: 1.12, letterSpacing: -1),
+      headlineSmall: TextStyle(color: ink, fontWeight: FontWeight.w900, height: 1.2, letterSpacing: -0.4),
+      titleLarge: TextStyle(color: ink, fontWeight: FontWeight.w900, letterSpacing: -0.3),
+      titleMedium: TextStyle(color: ink, fontWeight: FontWeight.w800),
+      titleSmall: TextStyle(color: ink, fontWeight: FontWeight.w800),
+      bodyLarge: TextStyle(color: ink, height: 1.5),
+      bodyMedium: TextStyle(color: muted, height: 1.5),
+      bodySmall: TextStyle(color: muted, height: 1.45),
       labelLarge: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.1),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: surface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 17, vertical: 17),
-      hintStyle: const TextStyle(color: Color(0xFFA0ACA5), fontSize: 13),
-      labelStyle: const TextStyle(color: _muted, fontWeight: FontWeight.w600),
-      prefixIconColor: const Color(0xFF82918A),
-      suffixIconColor: const Color(0xFF82918A),
+      hintStyle: TextStyle(color: dark ? const Color(0xFF91A198) : const Color(0xFFA0ACA5), fontSize: 13),
+      labelStyle: TextStyle(color: muted, fontWeight: FontWeight.w600),
+      prefixIconColor: muted,
+      suffixIconColor: muted,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: _line, width: 1.2),
+        borderSide: BorderSide(color: line, width: 1.2),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: _line, width: 1.2),
+        borderSide: BorderSide(color: line, width: 1.2),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: forest, width: 1.7),
+        borderSide: BorderSide(color: primary, width: 1.7),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: Color(0xFFB54747)),
+        borderSide: const BorderSide(color: Color(0xFFFF8A80)),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: Color(0xFFB54747), width: 1.6),
+        borderSide: const BorderSide(color: Color(0xFFFF8A80), width: 1.6),
       ),
     ),
     cardTheme: CardThemeData(
@@ -150,97 +252,116 @@ ThemeData _theme() {
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
-        side: const BorderSide(color: _line, width: 1),
+        side: BorderSide(color: line, width: 1),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: forest,
         foregroundColor: Colors.white,
-        disabledBackgroundColor: const Color(0xFFDCE4DE),
-        disabledForegroundColor: const Color(0xFF8A9690),
-        minimumSize: const Size.fromHeight(54),
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 15),
+        disabledBackgroundColor: dark ? const Color(0xFF34443B) : const Color(0xFFDCE4DE),
+        disabledForegroundColor: dark ? const Color(0xFFAAB9B0) : const Color(0xFF8A9690),
+        minimumSize: const Size.fromHeight(60),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         textStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: forest,
-        side: const BorderSide(color: _line, width: 1.3),
-        minimumSize: const Size.fromHeight(50),
+        foregroundColor: primary,
+        side: BorderSide(color: line, width: 1.3),
+        minimumSize: const Size.fromHeight(56),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
         textStyle: const TextStyle(fontWeight: FontWeight.w800),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: forest,
+        foregroundColor: primary,
+        minimumSize: const Size.fromHeight(48),
         textStyle: const TextStyle(fontWeight: FontWeight.w800),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      height: 72,
-      backgroundColor: Colors.white,
+      height: 76,
+      backgroundColor: surface,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: const Color(0xFFEAF5D9),
-      elevation: 10,
+      indicatorColor: dark ? const Color(0xFF344A3B) : const Color(0xFFEAF5D9),
+      elevation: 8,
       labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
         fontSize: 11,
         fontWeight: states.contains(WidgetState.selected) ? FontWeight.w900 : FontWeight.w600,
-        color: states.contains(WidgetState.selected) ? forest : _muted,
+        color: states.contains(WidgetState.selected) ? primary : muted,
       )),
       iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
         size: 23,
-        color: states.contains(WidgetState.selected) ? forest : _muted,
+        color: states.contains(WidgetState.selected) ? primary : muted,
       )),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: _ink,
+      backgroundColor: dark ? const Color(0xFF29382F) : const Color(0xFF14211F),
       contentTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(
-      color: forest,
-      linearTrackColor: _line,
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: primary,
+      linearTrackColor: line,
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? forest : const Color(0xFFCBD5CE)),
+        states.contains(WidgetState.selected) ? primary : const Color(0xFFCBD5CE)),
       trackColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? const Color(0xFFC6F36B) : const Color(0xFFE7ECE8)),
+        states.contains(WidgetState.selected) ? const Color(0xFFC6F36B) : (dark ? const Color(0xFF34433B) : const Color(0xFFE7ECE8))),
     ),
-    dividerTheme: const DividerThemeData(color: _line, thickness: 1),
+    dividerTheme: DividerThemeData(color: line, thickness: 1),
   );
 }
+
+Widget _barberlyMaterialApp({required String title, required Widget home}) =>
+    ValueListenableBuilder<ThemeMode>(
+      valueListenable: _barberlyThemeMode,
+      builder: (context, mode, _) {
+        _darkModeEnabled = mode == ThemeMode.dark;
+        return MaterialApp(
+          title: title,
+          debugShowCheckedModeBanner: false,
+          theme: _theme(),
+          darkTheme: _theme(dark: true),
+          themeMode: mode,
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: home,
+        );
+      },
+    );
 
 class BarberlyCustomerApp extends StatelessWidget {
   const BarberlyCustomerApp(
       {super.key, required this.firebaseReady, required this.scanInvitation});
   final bool firebaseReady;
   final Future<String?> Function(BuildContext) scanInvitation;
+
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) => _barberlyMaterialApp(
         title: 'BARBERLY',
-        debugShowCheckedModeBanner: false,
-        theme: _theme(),
-        locale: const Locale('ar'),
-        supportedLocales: const [Locale('ar')],
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
         home: Directionality(
           textDirection: TextDirection.rtl,
           child: firebaseReady
               ? _AuthGate(
                   role: 'customer',
                   childBuilder: (user) => _CustomerDashboard(
-                      user: user, scanInvitation: scanInvitation))
+                    user: user,
+                    scanInvitation: scanInvitation,
+                  ),
+                )
               : const _FirebaseSetupPage(appType: 'customer'),
         ),
       );
@@ -249,24 +370,17 @@ class BarberlyCustomerApp extends StatelessWidget {
 class BarberlyBarberApp extends StatelessWidget {
   const BarberlyBarberApp({super.key, required this.firebaseReady});
   final bool firebaseReady;
+
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) => _barberlyMaterialApp(
         title: 'BARBERLY للحلاق',
-        debugShowCheckedModeBanner: false,
-        theme: _theme(),
-        locale: const Locale('ar'),
-        supportedLocales: const [Locale('ar')],
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
         home: Directionality(
           textDirection: TextDirection.rtl,
           child: firebaseReady
               ? _AuthGate(
                   role: 'barber',
-                  childBuilder: (user) => _BarberDashboard(user: user))
+                  childBuilder: (user) => _BarberDashboard(user: user),
+                )
               : const _FirebaseSetupPage(appType: 'barber'),
         ),
       );
@@ -312,7 +426,7 @@ class _FirebaseSetupPage extends StatelessWidget {
                   style: const TextStyle(color: Colors.red, fontSize: 12)),
             ],
             const SizedBox(height: 24),
-            const Text(
+            Text(
                 'لا نعرض بيانات تجريبية أو أزراراً وهمية. ستصبح الحسابات والطوابير متاحة بعد اكتمال الربط.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: _muted, height: 1.6)),
@@ -356,7 +470,7 @@ class _BrandMark extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 16),
-      const Text(
+      Text(
         'BARBERLY',
         style: TextStyle(
           color: _ink,
@@ -366,7 +480,7 @@ class _BrandMark extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 5),
-      const Text(
+      Text(
         'YOUR TIME. YOUR STYLE.',
         style: TextStyle(color: _muted, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 2.1),
       ),
@@ -382,7 +496,7 @@ class _InfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(22),
       border: Border.all(color: _line),
     ),
@@ -394,19 +508,23 @@ class _InfoCard extends StatelessWidget {
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: const Color(0xFFEEF5E9),
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(16),
           ),
-          child: Icon(icon, color: const Color(0xFF285A4B), size: 24),
+          child: Icon(
+            icon,
+            color: Theme.of(context).colorScheme.primary,
+            size: 24,
+          ),
         ),
         const SizedBox(width: 14),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(color: _ink, fontWeight: FontWeight.w900, fontSize: 14)),
+              Text(title, style: TextStyle(color: _ink, fontWeight: FontWeight.w900, fontSize: 14)),
               const SizedBox(height: 5),
-              Text(body, style: const TextStyle(fontSize: 12, color: _muted, height: 1.5)),
+              Text(body, style: TextStyle(fontSize: 12, color: _muted, height: 1.5)),
             ],
           ),
         ),
@@ -513,7 +631,7 @@ class _PlatformSuspendedPage extends StatelessWidget {
                     style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900),
                   ),
                   const SizedBox(height: 10),
-                  const Text(
+                  Text(
                     'هذا الحساب معلّق حالياً من إدارة BARBERLY. لا يمكن استعمال خدمات المنصة إلى حين إعادة تفعيله. تواصل مع إدارة المنصة عند الحاجة.',
                     textDirection: TextDirection.rtl,
                     textAlign: TextAlign.center,
@@ -688,7 +806,7 @@ class _ProfileCompletionPageState extends State<_ProfileCompletionPage> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'رقمك يبقى خاص، ويظهر غير داخل العلاقة بينك وبين المحل المرتبط بحسابك.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
@@ -1013,7 +1131,7 @@ class _EmailVerificationPageState extends State<_EmailVerificationPage> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'رقمك يبقى خاص، وما يبان غير داخل المحل المرتبط بحسابك.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 11, color: _muted),
@@ -1244,7 +1362,7 @@ class _EmailAuthPageState extends State<_EmailAuthPage> {
                           ? 'سيُستخدم هذا الرقم للدخول والتواصل. لا نطلب رمز SMS أو تأكيد بريد.'
                           : 'رقم الهاتف مطلوب للتواصل فقط. لا نطلب رمز SMS أو تأكيد بريد.',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 11, color: _muted),
+                      style: TextStyle(fontSize: 11, color: _muted),
                     ),
                   ],
                   const SizedBox(height: 18),
@@ -1279,7 +1397,7 @@ class _EmailAuthPageState extends State<_EmailAuthPage> {
                       ),
                     ),
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     'BARBERLY — تجربة أهدأ، دور أوضح، ووقت أحسن.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -1588,16 +1706,19 @@ class _CustomerJoinPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('BARBERLY'), actions: [
+          _themeModeAction(),
           IconButton(
               tooltip: 'تسجيل الخروج',
               onPressed: () => FirebaseAuth.instance.signOut(),
               icon: const Icon(Icons.logout_rounded))
         ]),
         body: SafeArea(
+          child: SingleChildScrollView(
             child: Padding(
-          padding: const EdgeInsets.all(22),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
             const SizedBox(height: 28),
             const _BrandMark(),
             const SizedBox(height: 30),
@@ -1606,16 +1727,36 @@ class _CustomerJoinPage extends StatelessWidget {
                 style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 10),
             const Text(
-                'في BARBERLY ما كاينش بحث عشوائي عن المحلات. حلاقك يبعثلك دعوة خاصة، ومن خلالها تربط حسابك بيه بكل أمان.',
-                textAlign: TextAlign.center),
-            const Spacer(),
+              'تربط بحلاقك في ثلاث خطوات بسيطة:',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 14),
+            const _CustomerOnboardingStep(
+              number: '1',
+              title: 'استلم دعوة حلاقك',
+              subtitle: 'اطلب منه رمز BARBERLY الخاص بك.',
+            ),
+            const SizedBox(height: 7),
+            const _CustomerOnboardingStep(
+              number: '2',
+              title: 'امسح رمز QR',
+              subtitle: 'وجّه كاميرا هاتفك إلى الرمز.',
+            ),
+            const SizedBox(height: 7),
+            const _CustomerOnboardingStep(
+              number: '3',
+              title: 'تابع دورك بسهولة',
+              subtitle: 'شاهد رقمك والوقت المتوقع من التطبيق.',
+            ),
+            const SizedBox(height: 16),
             Card(
                 child: Padding(
               padding: const EdgeInsets.all(22),
               child: Column(children: [
                 const Icon(Icons.qr_code_2_rounded, size: 58, color: _gold),
                 const SizedBox(height: 12),
-                const Text('حلاقك بعثلك دعوة؟',
+                Text('حلاقك بعثلك دعوة؟',
                     style: TextStyle(
                         color: _ink,
                         fontWeight: FontWeight.w800,
@@ -1631,14 +1772,61 @@ class _CustomerJoinPage extends StatelessWidget {
                     label: const Text('اربط حسابك بالمحل')),
               ]),
             )),
-            const Spacer(),
+            const SizedBox(height: 16),
             Text(
                 'مرحبا بيك، ' +
                     (user.displayName ?? 'زبون BARBERLY'),
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 11, color: _muted)),
-          ]),
-        )),
+                style: TextStyle(fontSize: 11, color: _muted)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _CustomerOnboardingStep extends StatelessWidget {
+  const _CustomerOnboardingStep({
+    required this.number,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final String number;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              number,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onPrimaryContainer,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+                Text(subtitle, style: TextStyle(color: _muted, fontSize: 11)),
+              ],
+            ),
+          ),
+        ],
       );
 }
 
@@ -1688,6 +1876,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
     super.dispose();
   }
   Future<void> _reserve() async {
+    HapticFeedback.selectionClick();
     setState(() => _busy = true);
     try {
       final result = await SparkBackend.createReservation(
@@ -1710,6 +1899,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
   }
 
   Future<void> _cancel(String id) async {
+    HapticFeedback.selectionClick();
     setState(() => _busy = true);
     try {
       await SparkBackend.transitionReservation(
@@ -1734,6 +1924,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
         .doc(widget.user.uid);
     return Scaffold(
       appBar: AppBar(title: const Text('دوري'), actions: [
+        _themeModeAction(),
         IconButton(
             onPressed: () => FirebaseAuth.instance.signOut(),
             icon: const Icon(Icons.logout_rounded))
@@ -1794,7 +1985,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                       const Icon(Icons.confirmation_number_outlined,
                           color: _gold, size: 52),
                       const SizedBox(height: 12),
-                      const Text('لا يوجد لديك دور نشط',
+                      Text('لا يوجد لديك دور نشط',
                           style: TextStyle(
                               color: _ink,
                               fontWeight: FontWeight.w800,
@@ -1841,12 +2032,12 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                         child: Padding(
                       padding: const EdgeInsets.all(22),
                       child: Column(children: [
-                        const Text('رقم دورك',
+                        Text('رقم دورك',
                             style: TextStyle(
                                 color: _muted, fontWeight: FontWeight.w700)),
                         const SizedBox(height: 5),
                         Text(reservation['queueNumber'].toString(),
-                            style: const TextStyle(
+                            style: TextStyle(
                                 color: _ink,
                                 fontSize: 54,
                                 fontWeight: FontWeight.w900)),
@@ -1857,22 +2048,32 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                           Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFFF3D9),
+                              color: Theme.of(context).brightness == Brightness.dark
+                                  ? const Color(0xFF453A25)
+                                  : const Color(0xFFFFF3D9),
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
                                   color: _gold.withValues(alpha: 0.55)),
                             ),
-                            child: const Row(children: [
-                              Icon(Icons.notifications_active_rounded,
-                                  color: Color(0xFF9A6817), size: 26),
-                              SizedBox(width: 10),
+                            child: Row(children: [
+                              Icon(
+                                Icons.notifications_active_rounded,
+                                color: Theme.of(context).brightness == Brightness.dark
+                                    ? const Color(0xFFFFD98A)
+                                    : const Color(0xFF9A6817),
+                                size: 26,
+                              ),
+                              const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
                                   'الحلاق يناديك الآن! توجّه إلى المحل، دورك وصل.',
                                   style: TextStyle(
-                                      color: Color(0xFF76500F),
-                                      fontWeight: FontWeight.w800,
-                                      height: 1.45),
+                                    color: Theme.of(context).brightness == Brightness.dark
+                                        ? const Color(0xFFFFE8B8)
+                                        : const Color(0xFF76500F),
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.45,
+                                  ),
                                 ),
                               ),
                             ]),
@@ -2009,6 +2210,7 @@ class _CreateShopPageState extends State<_CreateShopPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('إعداد المحل'), actions: [
+          _themeModeAction(),
           IconButton(
               onPressed: () => FirebaseAuth.instance.signOut(),
               icon: const Icon(Icons.logout_rounded))
@@ -2096,12 +2298,13 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
               const Text('BARBERLY',
                   style: TextStyle(fontSize: 16, letterSpacing: 1.4)),
               Text(shopName,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 11,
                       color: _muted,
                       fontWeight: FontWeight.w500)),
             ]),
             actions: [
+              _themeModeAction(),
               IconButton(
                   tooltip: 'تسجيل الخروج',
                   onPressed: () => FirebaseAuth.instance.signOut(),
@@ -2111,6 +2314,7 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
           body: IndexedStack(index: _tab, children: [
             _QueueTab(shopId: widget.shopId, shop: shop),
             _InvitationsTab(shopId: widget.shopId, shopName: shopName),
+            _BarberStatsTab(shopId: widget.shopId),
             _ShopSettingsTab(shopId: widget.shopId, shop: shop),
             _ShopReviewsTab(shopId: widget.shopId, shop: shop),
           ]),
@@ -2123,6 +2327,8 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
                   label: 'الطابور'),
               NavigationDestination(
                   icon: Icon(Icons.qr_code_2_rounded), label: 'دعوات QR'),
+              NavigationDestination(
+                  icon: Icon(Icons.insights_rounded), label: 'الإحصائيات'),
               NavigationDestination(
                   icon: Icon(Icons.tune_rounded), label: 'المحل'),
               NavigationDestination(
@@ -2175,14 +2381,14 @@ class _ShopRatingSummary extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('تقييم الخدمة',
+                  Text('تقييم الخدمة',
                       style: TextStyle(color: _ink, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 3),
                   Text(
                     count == 0
                         ? 'لا توجد تقييمات بعد'
                         : '${average.toStringAsFixed(1)} من 5 · ${count.toString()} تقييم',
-                    style: const TextStyle(color: _muted, fontSize: 12),
+                    style: TextStyle(color: _muted, fontSize: 12),
                   ),
                 ],
               ),
@@ -2241,7 +2447,7 @@ class _ShopReviewsList extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (!compact)
-                  const Text('آراء الزبائن',
+                  Text('آراء الزبائن',
                       style: TextStyle(
                           color: _ink, fontWeight: FontWeight.w900)),
                 if (!compact) const SizedBox(height: 8),
@@ -2262,7 +2468,7 @@ class _ShopReviewsList extends StatelessWidget {
                         _RatingStars(rating: rating, size: 16),
                         const Spacer(),
                         Text(date,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 color: _muted, fontSize: 11)),
                       ],
                     );
@@ -2316,7 +2522,7 @@ class _CustomerHistorySection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('سجل زياراتي',
+        Text('سجل زياراتي',
             style: TextStyle(
                 color: _ink, fontWeight: FontWeight.w900, fontSize: 17)),
         const SizedBox(height: 8),
@@ -2415,7 +2621,7 @@ class _CustomerHistoryTile extends StatelessWidget {
               ),
               child: Text(
                 (data['queueNumber'] ?? '—').toString(),
-                style: const TextStyle(
+                style: TextStyle(
                     color: _ink, fontWeight: FontWeight.w900, fontSize: 17),
               ),
             ),
@@ -2425,7 +2631,7 @@ class _CustomerHistoryTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(date,
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: _ink, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 3),
                   _StatusPill(status: status),
@@ -2602,7 +2808,7 @@ class _CustomerVisitHistoryDialogState
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text('آخر ${docs.length} زيارة · ${completed} خدمة مكتملة',
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: _muted, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 10),
                   SizedBox(
@@ -2635,9 +2841,156 @@ class _CustomerVisitHistoryDialogState
           ),
         ),
         actions: [
+          TextButton.icon(
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => _CustomerNoteDialog(
+                shopId: widget.shopId,
+                customerId: widget.customerId,
+                phone: widget.phone,
+              ),
+            ),
+            icon: const Icon(Icons.edit_note_rounded),
+            label: const Text('ملاحظة'),
+          ),
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('إغلاق'),
+          ),
+        ],
+      );
+}
+
+class _CustomerNoteDialog extends StatefulWidget {
+  const _CustomerNoteDialog({
+    required this.shopId,
+    required this.customerId,
+    required this.phone,
+  });
+
+  final String shopId;
+  final String? customerId;
+  final String phone;
+
+  @override
+  State<_CustomerNoteDialog> createState() => _CustomerNoteDialogState();
+}
+
+class _CustomerNoteDialogState extends State<_CustomerNoteDialog> {
+  late final TextEditingController _note = TextEditingController();
+  bool _loading = true;
+  bool _saving = false;
+  String? _error;
+
+  String get _storageKey {
+    final identity = widget.customerId?.isNotEmpty == true
+        ? widget.customerId!
+        : normalizeAlgerianPhone(widget.phone);
+    return 'barberly_customer_note_v1_${widget.shopId}_$identity';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      if (mounted) {
+        setState(() {
+          _note.text = preferences.getString(_storageKey) ?? '';
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'تعذر فتح الملاحظات المحفوظة على هذا الجهاز.';
+        });
+      }
+    }
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final value = _note.text.trim();
+      if (value.isEmpty) {
+        await preferences.remove(_storageKey);
+      } else {
+        await preferences.setString(_storageKey, value);
+      }
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'تعذر حفظ الملاحظة. تحقق من مساحة الجهاز ثم أعد المحاولة.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('ملاحظة الزبون'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'تُحفظ هذه الملاحظة على هذا الهاتف فقط، ولا تُرفع إلى Firebase.',
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _note,
+                enabled: !_loading && !_saving,
+                minLines: 3,
+                maxLines: 5,
+                maxLength: 500,
+                textDirection: TextDirection.rtl,
+                decoration: const InputDecoration(
+                  hintText: 'مثلاً: يفضّل تدريجاً منخفضاً...',
+                  alignLabelWithHint: true,
+                ),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(color: Colors.red),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: (_loading || _saving) ? null : _save,
+            child: _saving
+                ? const _ButtonLoader()
+                : const Text('حفظ الملاحظة'),
           ),
         ],
       );
@@ -2674,23 +3027,28 @@ class _ShopSubscriptionNotice extends StatelessWidget {
             : end == null
                 ? 'اشتراكك نشط.'
                 : 'الاشتراك صالح إلى ${MaterialLocalizations.of(context).formatMediumDate(end)}.';
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Card(
-      color: active ? const Color(0xFFF0F6E8) : const Color(0xFFFFF0ED),
+      color: active
+          ? (dark ? const Color(0xFF26382C) : const Color(0xFFF0F6E8))
+          : (dark ? const Color(0xFF402B2A) : const Color(0xFFFFF0ED)),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(children: [
           Icon(
             active ? Icons.workspace_premium_outlined : Icons.warning_amber_rounded,
-            color: active ? const Color(0xFF285A4B) : const Color(0xFFB54747),
+            color: active
+                ? (dark ? const Color(0xFFA9D58C) : const Color(0xFF285A4B))
+                : const Color(0xFFFF8A80),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(color: _ink, fontWeight: FontWeight.w900)),
+                Text(title, style: TextStyle(color: _ink, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 3),
-                Text(message, style: const TextStyle(color: _muted, fontSize: 12, height: 1.5)),
+                Text(message, style: TextStyle(color: _muted, fontSize: 12, height: 1.5)),
               ],
             ),
           ),
@@ -2705,6 +3063,7 @@ class _QueueTab extends StatelessWidget {
   final String shopId;
   final Map<String, dynamic> shop;
   Future<void> _change(BuildContext context, String id, String status) async {
+    HapticFeedback.selectionClick();
     try {
       await SparkBackend.transitionReservation(
         uid: FirebaseAuth.instance.currentUser!.uid,
@@ -2887,7 +3246,7 @@ class _QueueTab extends StatelessWidget {
                               alignment: Alignment.center,
                               child: Text(
                                   (data['queueNumber'] ?? '—').toString(),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 19,
                                       color: _ink,
                                       fontWeight: FontWeight.w900))),
@@ -2897,14 +3256,14 @@ class _QueueTab extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                 Text(data['customerName'] as String? ?? 'زبون',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         color: _ink,
                                         fontWeight: FontWeight.w800)),
                                 Text(
                                     data['source'] == 'walk_in'
                                         ? 'حضور مباشر'
                                         : 'حجز عبر التطبيق',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 11, color: _muted)),
                               ])),
                           _StatusPill(status: status),
@@ -2958,6 +3317,182 @@ class _QueueTab extends StatelessWidget {
         },
       ),
     ]);
+  }
+}
+
+class _BarberStatsTab extends StatelessWidget {
+  const _BarberStatsTab({required this.shopId});
+  final String shopId;
+
+  DateTime? _dateOf(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return null;
+  }
+
+  String _dateLabel(dynamic value) {
+    final date = _dateOf(value);
+    if (date == null) return '—';
+    return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = FirebaseFirestore.instance
+        .collection('shops')
+        .doc(shopId)
+        .collection('reservations')
+        .orderBy('createdAt', descending: true)
+        .limit(500);
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: query.snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _InfoPage(
+            title: 'تعذر تحميل الإحصائيات',
+            message: _friendlyError(snapshot.error!),
+          );
+        }
+        if (!snapshot.hasData) return const _LoadingPage();
+
+        final records = snapshot.data!.docs;
+        final now = DateTime.now();
+        final todayStart = DateTime(now.year, now.month, now.day);
+        final weekStart = todayStart.subtract(const Duration(days: 6));
+        final todayRecords = records.where((doc) {
+          final created = _dateOf(doc.data()['createdAt']);
+          return created != null && !created.isBefore(todayStart);
+        }).toList();
+        final weekRecords = records.where((doc) {
+          final created = _dateOf(doc.data()['createdAt']);
+          return created != null && !created.isBefore(weekStart);
+        }).toList();
+        final completedToday = records.where((doc) {
+          final data = doc.data();
+          final completedAt = _dateOf(data['completedAt']);
+          return data['status'] == 'completed' &&
+              completedAt != null &&
+              !completedAt.isBefore(todayStart);
+        }).length;
+        final cancelledToday = records.where((doc) {
+          final data = doc.data();
+          final changedAt = _dateOf(data['updatedAt'] ?? data['createdAt']);
+          return ['cancelled', 'skipped'].contains(data['status']) &&
+              changedAt != null &&
+              !changedAt.isBefore(todayStart);
+        }).length;
+        final activeNow = records
+            .where((doc) => activeReservationStatuses.contains(doc.data()['status']))
+            .length;
+        final recentCompleted = sortCompletedReservationRecords(
+          records.map((doc) => doc.data()),
+        ).take(10).toList();
+
+        return ListView(
+          padding: const EdgeInsets.all(18),
+          children: [
+            _WelcomeCard(
+              title: 'إحصائيات المحل',
+              subtitle: 'ملخص نشاط محلك وحجوزاته دون مشاركة بياناته مع محلات أخرى.',
+              status: 'آخر 7 أيام',
+              isOpen: true,
+            ),
+            const SizedBox(height: 14),
+            GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: MediaQuery.sizeOf(context).width >= 600 ? 4 : 2,
+              crossAxisSpacing: 9,
+              mainAxisSpacing: 9,
+              childAspectRatio: 1.5,
+              children: [
+                _MetricCard(
+                  value: todayRecords.length.toString(),
+                  label: 'حجوزات اليوم',
+                  icon: Icons.today_rounded,
+                ),
+                _MetricCard(
+                  value: completedToday.toString(),
+                  label: 'خدمات مكتملة اليوم',
+                  icon: Icons.check_circle_outline_rounded,
+                ),
+                _MetricCard(
+                  value: cancelledToday.toString(),
+                  label: 'ملغاة أو متخطاة',
+                  icon: Icons.event_busy_rounded,
+                ),
+                _MetricCard(
+                  value: activeNow.toString(),
+                  label: 'في الطابور الآن',
+                  icon: Icons.groups_rounded,
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(17),
+                child: Row(
+                  children: [
+                    const Icon(Icons.date_range_rounded, color: _gold, size: 26),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'نشاط آخر 7 أيام',
+                            style: TextStyle(fontWeight: FontWeight.w900),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${weekRecords.length} حجزاً خلال الفترة المعروضة',
+                            style: TextStyle(color: _muted, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'أحدث الخدمات المكتملة',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 9),
+            if (recentCompleted.isEmpty)
+              const _InfoCard(
+                icon: Icons.content_cut_outlined,
+                title: 'لا توجد خدمات مكتملة بعد',
+                body: 'ستظهر هنا أحدث الخدمات بعد إنهاء الأدوار.',
+              )
+            else
+              for (final record in recentCompleted)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: const CircleAvatar(
+                      child: Icon(Icons.person_outline_rounded),
+                    ),
+                    title: Text(
+                      (record['customerName'] as String?)?.trim().isNotEmpty == true
+                          ? record['customerName'] as String
+                          : 'زبون',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    subtitle: Text(
+                      'الدور #${record['queueNumber'] ?? '—'} · ${_dateLabel(record['completedAt'] ?? record['createdAt'])}',
+                    ),
+                    trailing: const Icon(Icons.check_circle_rounded, color: Color(0xFF32966B)),
+                  ),
+                ),
+          ],
+        );
+      },
+    );
   }
 }
 
@@ -3044,7 +3579,7 @@ class _InvitationsTabState extends State<_InvitationsTab> {
               child: Column(children: [
                 const Icon(Icons.qr_code_2_rounded, size: 46, color: _gold),
                 const SizedBox(height: 12),
-                const Text('رمز دعوة آمن',
+                Text('رمز دعوة آمن',
                     style: TextStyle(
                         color: _ink,
                         fontSize: 18,
@@ -3058,7 +3593,7 @@ class _InvitationsTabState extends State<_InvitationsTab> {
                       data: data, size: 218, backgroundColor: Colors.white),
                   const SizedBox(height: 10),
                   Text(widget.shopName,
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: _ink, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 6),
                   const Text('اعرض الرمز للزبون لمسحه من تطبيق BARBERLY.',
@@ -3080,7 +3615,7 @@ class _InvitationsTabState extends State<_InvitationsTab> {
                       title: 'انتهت صلاحية الرمز',
                       body: 'أنشئ رمزاً جديداً قبل دعوة الزبون.'),
                 ] else ...[
-                  const Icon(Icons.qr_code_2_outlined, size: 78, color: _line),
+                  Icon(Icons.qr_code_2_outlined, size: 78, color: _line),
                   const SizedBox(height: 8),
                   const Text('لم يتم إنشاء رمز بعد.'),
                 ],
@@ -3163,7 +3698,7 @@ class _ShopSettingsTabState extends State<_ShopSettingsTab> {
                 Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(open ? 'المحل مفتوح' : 'المحل مغلق',
-                      style: const TextStyle(color: _ink, fontWeight: FontWeight.w800)),
+                      style: TextStyle(color: _ink, fontWeight: FontWeight.w800)),
                   const Text('التحكم في استقبال الحجوزات الجديدة',
                       style: TextStyle(fontSize: 12)),
                 ])),
@@ -3188,7 +3723,7 @@ class _ShopSettingsTabState extends State<_ShopSettingsTab> {
         child: Padding(
           padding: const EdgeInsets.all(18),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Row(children: [
+            Row(children: [
               Icon(Icons.timer_outlined, color: _gold),
               SizedBox(width: 9),
               Text('مدة الحلاقة المتوسطة',
@@ -3327,7 +3862,7 @@ class _QueueCountdownState extends State<_QueueCountdown> {
     if (!widget.active) {
       return Text(
         widget.estimatedMinutes == 0 ? 'دورك وصل، الحلاق يناديك!' : 'تحديث وقت الانتظار حسب حالة الطابور',
-        style: const TextStyle(color: _muted, fontSize: 12, fontWeight: FontWeight.w700),
+        style: TextStyle(color: _muted, fontSize: 12, fontWeight: FontWeight.w700),
       );
     }
     final seconds = _finishAt.difference(DateTime.now()).inSeconds;
@@ -3338,15 +3873,17 @@ class _QueueCountdownState extends State<_QueueCountdown> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8F1E3),
+        color: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF332D22)
+            : const Color(0xFFF8F1E3),
         borderRadius: BorderRadius.circular(15),
         border: Border.all(color: _gold.withValues(alpha: 0.45)),
       ),
       child: Column(children: [
-        const Text('الوقت المتبقي تقريباً', style: TextStyle(color: _muted, fontSize: 12)),
+        Text('الوقت المتبقي تقريباً', style: TextStyle(color: _muted, fontSize: 12)),
         const SizedBox(height: 5),
         Text('$minutesText:$secondsText',
-          style: const TextStyle(color: _ink, fontSize: 30, fontWeight: FontWeight.w900)),
+          style: TextStyle(color: _ink, fontSize: 30, fontWeight: FontWeight.w900)),
       ]),
     );
   }
@@ -3462,10 +3999,10 @@ class _Metric extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(children: [
         Text(value,
-            style: const TextStyle(
+            style: TextStyle(
                 color: _ink, fontWeight: FontWeight.w900, fontSize: 20)),
         const SizedBox(height: 4),
-        Text(label, style: const TextStyle(fontSize: 11, color: _muted)),
+        Text(label, style: TextStyle(fontSize: 11, color: _muted)),
       ]);
 }
 
@@ -3479,7 +4016,7 @@ class _MetricCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 15),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(21),
       border: Border.all(color: _line),
     ),
@@ -3489,7 +4026,7 @@ class _MetricCard extends StatelessWidget {
           width: 42,
           height: 42,
           decoration: BoxDecoration(
-            color: const Color(0xFFF0F5EC),
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(14),
           ),
           child: Icon(icon, color: const Color(0xFF315D4F), size: 21),
@@ -3503,13 +4040,13 @@ class _MetricCard extends StatelessWidget {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerRight,
-                child: Text(value, style: const TextStyle(
+                child: Text(value, style: TextStyle(
                   color: _ink, fontSize: 21, fontWeight: FontWeight.w900, height: 1.1,
                 )),
               ),
               const SizedBox(height: 4),
               Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: _muted, fontSize: 10, fontWeight: FontWeight.w700)),
+                style: TextStyle(color: _muted, fontSize: 10, fontWeight: FontWeight.w700)),
             ],
           ),
         ),
