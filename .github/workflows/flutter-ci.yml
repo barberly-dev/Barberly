@@ -131,10 +131,10 @@ jobs:
           if not app_id.startswith(f"1:{sender_id}:android:"):
               raise SystemExit("Firebase Android app ID does not match the project's sender ID.")
           with open(output_path, "a", encoding="utf-8") as handle:
-              handle.write(f"app_id={app_id}\\n")
-              handle.write(f"api_key={api_key}\\n")
-              handle.write(f"sender_id={sender_id}\\n")
-              handle.write("project_id=barberly-1f089\\n")
+              handle.write(f"app_id={app_id}\n")
+              handle.write(f"api_key={api_key}\n")
+              handle.write(f"sender_id={sender_id}\n")
+              handle.write("project_id=barberly-1f089\n")
           print(f"Verified registered Firebase Android app configuration for {expected_package}; values withheld.")
           PY
 
@@ -310,10 +310,10 @@ jobs:
           if not app_id.startswith(f"1:{sender_id}:android:"):
               raise SystemExit("Firebase Android app ID does not match the project's sender ID.")
           with open(output_path, "a", encoding="utf-8") as handle:
-              handle.write(f"app_id={app_id}\\n")
-              handle.write(f"api_key={api_key}\\n")
-              handle.write(f"sender_id={sender_id}\\n")
-              handle.write("project_id=barberly-1f089\\n")
+              handle.write(f"app_id={app_id}\n")
+              handle.write(f"api_key={api_key}\n")
+              handle.write(f"sender_id={sender_id}\n")
+              handle.write("project_id=barberly-1f089\n")
           print(f"Verified registered Firebase Android app configuration for {expected_package}; values withheld.")
           PY
 
