@@ -43,7 +43,7 @@ class OwnerApp extends StatelessWidget {
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(14))),
     ),
     home: startupError == null ? const AuthGate() : Scaffold(body: Center(child: Padding(
-      padding: const EdgeInsets.all(24), child: Text('تعذر تشغيل Firebase\n' + startupError!, textAlign: TextAlign.center)))),
+      padding: const EdgeInsets.all(24), child: Text('تعذر تشغيل Firebase\n$startupError', textAlign: TextAlign.center)))),
   );
 }
 
@@ -272,7 +272,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         tx.update(meta,{'activeCount':(ms!.data()!['activeCount'] as num).toInt()-1,'lastTransitionReservationId':id,'updatedAt':FieldValue.serverTimestamp()});
       }else{tx.update(pub,{'queueNumber':before['queueNumber'],'status':next,'updatedAt':FieldValue.serverTimestamp()});}
       final log=db.collection('adminAuditLogs').doc();
-      tx.set(log,{'action':'reservation.transition','targetType':'reservation','targetId':shopId+'/'+id,'actorUid':actor,'createdAt':FieldValue.serverTimestamp(),
+      tx.set(log,{'action':'reservation.transition','targetType':'reservation','targetId':'$shopId/$id','actorUid':actor,'createdAt':FieldValue.serverTimestamp(),
         'before':{'status':current,'queueNumber':before['queueNumber']},'after':{'status':next,'queueNumber':before['queueNumber']}});
     });
     message('تم تحديث حالة الحجز.');await refresh();
@@ -364,23 +364,23 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setLocal)=>AlertDialog(
       title:const Text('إدارة الاشتراك'),
       content:Column(mainAxisSize:MainAxisSize.min,children:[
-        DropdownButtonFormField<String>(value:plan,decoration:const InputDecoration(labelText:'الخطة'),
+        DropdownButtonFormField<String>(initialValue:plan,decoration:const InputDecoration(labelText:'الخطة'),
           items:const [DropdownMenuItem(value:'free',child:Text('مجاني')),DropdownMenuItem(value:'monthly',child:Text('شهري')),DropdownMenuItem(value:'yearly',child:Text('سنوي'))],
           onChanged:(v){if(v!=null)setLocal(()=>plan=v);}),
         const SizedBox(height:10),
-        DropdownButtonFormField<String>(value:status,decoration:const InputDecoration(labelText:'الحالة'),
+        DropdownButtonFormField<String>(initialValue:status,decoration:const InputDecoration(labelText:'الحالة'),
           items:const [DropdownMenuItem(value:'trial',child:Text('تجريبي')),DropdownMenuItem(value:'active',child:Text('نشط')),DropdownMenuItem(value:'expired',child:Text('منتهٍ')),DropdownMenuItem(value:'cancelled',child:Text('ملغى'))],
           onChanged:(v){if(v!=null)setLocal(()=>status=v);}),
         if(status=='trial')TextButton.icon(onPressed:()async{
           final d=await showDatePicker(context:ctx,initialDate:trialEnd.isBefore(DateTime.now())?DateTime.now():trialEnd,
             firstDate:DateTime.now(),lastDate:DateTime.now().add(const Duration(days:365)));
           if(d!=null)setLocal(()=>trialEnd=d);
-        },icon:const Icon(Icons.event),label:Text('نهاية التجربة: '+dateOnly(trialEnd))),
+        },icon:const Icon(Icons.event),label:Text('نهاية التجربة: ${dateOnly(trialEnd)}')),
         if(status=='active')TextButton.icon(onPressed:()async{
           final d=await showDatePicker(context:ctx,initialDate:subEnd.isBefore(DateTime.now())?DateTime.now():subEnd,
             firstDate:DateTime.now(),lastDate:DateTime.now().add(const Duration(days:1460)));
           if(d!=null)setLocal(()=>subEnd=d);
-        },icon:const Icon(Icons.event),label:Text('نهاية الاشتراك: '+dateOnly(subEnd))),
+        },icon:const Icon(Icons.event),label:Text('نهاية الاشتراك: ${dateOnly(subEnd)}')),
       ]),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حفظ'))],
     )));
@@ -415,7 +415,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         if (!didPop && tab != 0) setState(() => tab = 0);
       },
       child: Directionality(textDirection:TextDirection.rtl,child:Scaffold(
-      appBar:AppBar(title:Text('BARBERLY · '+titles[tab]),actions:[
+      appBar:AppBar(title:Text('BARBERLY · ${titles[tab]}'),actions:[
         IconButton(tooltip:'تحديث',onPressed:loading?null:refresh,icon:const Icon(Icons.refresh)),
         IconButton(tooltip:'خروج',onPressed:()=>FirebaseAuth.instance.signOut(),icon:const Icon(Icons.logout)),
       ]),
@@ -469,7 +469,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       status:deleted?'محذوف':(s['status']??'مغلق').toString(),icon:Icons.store,actions:[
         if(!deleted)ActionButton('تعديل',Icons.edit,()=>editShop(s)),
         if(!deleted)ActionButton((s['status']=='open'?'إغلاق المحل':'فتح المحل'),Icons.store,()=>confirm('تغيير حالة المحل','هل تريد تغيير حالة المحل؟',()=>setShopStatus(s,s['status']=='open'?'closed':'open'))),
-        if(!deleted)ActionButton('حذف',Icons.delete,()=>confirm('حذف المحل','سيُخفى المحل مع الاحتفاظ بسجلاته. الحجوزات النشطة: '+active.toString(),()=>shopArchive(s,true)),danger:true),
+        if(!deleted)ActionButton('حذف',Icons.delete,()=>confirm('حذف المحل','سيُخفى المحل مع الاحتفاظ بسجلاته. الحجوزات النشطة: $active',()=>shopArchive(s,true)),danger:true),
         if(deleted)ActionButton('استعادة',Icons.restore,()=>confirm('استعادة المحل','سيبقى مغلقاً حتى تفتحه.',()=>shopArchive(s,false))),
       ]);
   }).toList());
@@ -491,7 +491,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     return RecordCard(title:"${r['customerName']??r['displayName']??'زبون'} · #${r['queueNumber']??'—'}",
       sub:"${r['shopName']??''} · ${r['customerPhone']??r['phoneNumber']??'—'}\n${r['id']}",
       status:statusLabel(status),icon:Icons.confirmation_number,
-      actions:[for(final next in options)ActionButton(statusLabel(next),Icons.sync,()=>confirm('تغيير حالة الحجز','تغيير الحالة إلى '+statusLabel(next)+'؟',()=>reservationTransition(r,next)))]);
+      actions:[for(final next in options)ActionButton(statusLabel(next),Icons.sync,()=>confirm('تغيير حالة الحجز','تغيير الحالة إلى ${statusLabel(next)}؟',()=>reservationTransition(r,next)))]);
   }).toList());
   Widget subscriptionPage()=>cardList(filtered(shops).map((s)=>RecordCard(
     title:(s['name']??'محل').toString(),sub:"الخطة: ${statusLabel((s['plan']??'—').toString())} · نهاية الاشتراك: ${dateValue(s['subscriptionEndsAt']??s['trialEndsAt'])}",
@@ -534,7 +534,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     ]),
     builder:(ctx,s){
       if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
-      if(s.hasError)return Center(child:Text('تعذر قراءة بيانات التحديثات: '+s.error.toString()));
+      if(s.hasError)return Center(child:Text('تعذر قراءة بيانات التحديثات: ${s.error}'));
       final docs=s.data??[];
       return ListView(padding:const EdgeInsets.all(12),children:[
         const Text('إصدارات تطبيقات BARBERLY',style:TextStyle(fontWeight:FontWeight.w900,fontSize:18)),
