@@ -19,6 +19,7 @@ void main() {
     expect(find.text('مستشار الستايل'), findsOneWidget);
     expect(find.text('إنجازاتك'), findsOneWidget);
     expect(find.text('نصائح الحلاق'), findsOneWidget);
+    expect(find.byType(CustomPaint), findsWidgets);
   });
 
   testWidgets('style quiz returns a recommendation and can save a favorite',
