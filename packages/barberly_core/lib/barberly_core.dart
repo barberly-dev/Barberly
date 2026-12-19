@@ -1695,9 +1695,29 @@ class _CustomerJoinPage extends StatelessWidget {
                 style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 10),
             const Text(
-                'في BARBERLY ما كاينش بحث عشوائي عن المحلات. حلاقك يبعثلك دعوة خاصة، ومن خلالها تربط حسابك بيه بكل أمان.',
-                textAlign: TextAlign.center),
-            const Spacer(),
+              'تربط بحلاقك في ثلاث خطوات بسيطة:',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 14),
+            const _CustomerOnboardingStep(
+              number: '1',
+              title: 'استلم دعوة حلاقك',
+              subtitle: 'اطلب منه رمز BARBERLY الخاص بك.',
+            ),
+            const SizedBox(height: 7),
+            const _CustomerOnboardingStep(
+              number: '2',
+              title: 'امسح رمز QR',
+              subtitle: 'وجّه كاميرا هاتفك إلى الرمز.',
+            ),
+            const SizedBox(height: 7),
+            const _CustomerOnboardingStep(
+              number: '3',
+              title: 'تابع دورك بسهولة',
+              subtitle: 'شاهد رقمك والوقت المتوقع من التطبيق.',
+            ),
+            const SizedBox(height: 16),
             Card(
                 child: Padding(
               padding: const EdgeInsets.all(22),
@@ -1720,7 +1740,7 @@ class _CustomerJoinPage extends StatelessWidget {
                     label: const Text('اربط حسابك بالمحل')),
               ]),
             )),
-            const Spacer(),
+            const SizedBox(height: 16),
             Text(
                 'مرحبا بيك، ' +
                     (user.displayName ?? 'زبون BARBERLY'),
@@ -1728,6 +1748,50 @@ class _CustomerJoinPage extends StatelessWidget {
                 style: TextStyle(fontSize: 11, color: _muted)),
           ]),
         )),
+      );
+}
+
+class _CustomerOnboardingStep extends StatelessWidget {
+  const _CustomerOnboardingStep({
+    required this.number,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final String number;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              number,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onPrimaryContainer,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+                Text(subtitle, style: TextStyle(color: _muted, fontSize: 11)),
+              ],
+            ),
+          ),
+        ],
       );
 }
 
@@ -1777,6 +1841,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
     super.dispose();
   }
   Future<void> _reserve() async {
+    HapticFeedback.selectionClick();
     setState(() => _busy = true);
     try {
       final result = await SparkBackend.createReservation(
@@ -1799,6 +1864,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
   }
 
   Future<void> _cancel(String id) async {
+    HapticFeedback.selectionClick();
     setState(() => _busy = true);
     try {
       await SparkBackend.transitionReservation(
@@ -2947,6 +3013,7 @@ class _QueueTab extends StatelessWidget {
   final String shopId;
   final Map<String, dynamic> shop;
   Future<void> _change(BuildContext context, String id, String status) async {
+    HapticFeedback.selectionClick();
     try {
       await SparkBackend.transitionReservation(
         uid: FirebaseAuth.instance.currentUser!.uid,
