@@ -3342,12 +3342,20 @@ class _BarberStatsTab extends StatelessWidget {
           final created = _dateOf(doc.data()['createdAt']);
           return created != null && !created.isBefore(weekStart);
         }).toList();
-        final completedToday = todayRecords
-            .where((doc) => doc.data()['status'] == 'completed')
-            .length;
-        final cancelledToday = todayRecords
-            .where((doc) => ['cancelled', 'skipped'].contains(doc.data()['status']))
-            .length;
+        final completedToday = records.where((doc) {
+          final data = doc.data();
+          final completedAt = _dateOf(data['completedAt']);
+          return data['status'] == 'completed' &&
+              completedAt != null &&
+              !completedAt.isBefore(todayStart);
+        }).length;
+        final cancelledToday = records.where((doc) {
+          final data = doc.data();
+          final changedAt = _dateOf(data['updatedAt'] ?? data['createdAt']);
+          return ['cancelled', 'skipped'].contains(data['status']) &&
+              changedAt != null &&
+              !changedAt.isBefore(todayStart);
+        }).length;
         final activeNow = records
             .where((doc) => activeReservationStatuses.contains(doc.data()['status']))
             .length;
