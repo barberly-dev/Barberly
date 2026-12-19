@@ -23,4 +23,12 @@ void main() {
     expect(light.scaffoldBackgroundColor, isNot(dark.scaffoldBackgroundColor));
     expect(light.colorScheme.surface, isNot(dark.colorScheme.surface));
   });
+
+  test('owner dark theme follows the BARBERLY black and gold identity', () {
+    final dark = ownerTheme(dark: true);
+
+    expect(dark.scaffoldBackgroundColor, const Color(0xFF0B0B0D));
+    expect(dark.colorScheme.primary, const Color(0xFFFFB547));
+    expect(dark.colorScheme.secondary, const Color(0xFFFFD166));
+  });
 }
