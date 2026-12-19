@@ -2181,7 +2181,7 @@ class _ShopRatingSummary extends StatelessWidget {
                   Text(
                     count == 0
                         ? 'لا توجد تقييمات بعد'
-                        : '\${average.toStringAsFixed(1)} من 5 · \${count.toString()} تقييم',
+                        : '${average.toStringAsFixed(1)} من 5 · ${count.toString()} تقييم',
                     style: const TextStyle(color: _muted, fontSize: 12),
                   ),
                 ],
@@ -2251,7 +2251,7 @@ class _ShopReviewsList extends StatelessWidget {
                     final data = docs[index].data();
                     final rawRating = data['rating'];
                     final rating =
-                        rawRating is num ? rawRating.toInt().clamp(1, 5) : 0;
+                        rawRating is num ? rawRating.toInt().clamp(1, 5).toInt() : 0;
                     final createdAt = data['createdAt'];
                     final date = createdAt is Timestamp
                         ? MaterialLocalizations.of(context)
@@ -2447,7 +2447,7 @@ class _CustomerHistoryTile extends StatelessWidget {
                   if (review != null) {
                     final value = review['rating'];
                     return _RatingStars(
-                      rating: value is num ? value.toInt().clamp(1, 5) : 0,
+                      rating: value is num ? value.toInt().clamp(1, 5).toInt() : 0,
                       size: 16,
                     );
                   }
@@ -2574,7 +2574,7 @@ class _CustomerVisitHistoryDialogState
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text('زيارات \${widget.customerName}'),
+        title: Text('زيارات ${widget.customerName}'),
         content: SizedBox(
           width: 420,
           child: FutureBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -2599,13 +2599,13 @@ class _CustomerVisitHistoryDialogState
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('آخر \${docs.length} زيارة · \${completed} خدمة مكتملة',
+                  Text('آخر ${docs.length} زيارة · ${completed} خدمة مكتملة',
                       style: const TextStyle(
                           color: _muted, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 10),
-                  Flexible(
+                  SizedBox(
+                    height: 300,
                     child: ListView.separated(
-                      shrinkWrap: true,
                       itemCount: docs.length,
                       separatorBuilder: (_, __) => const Divider(height: 12),
                       itemBuilder: (context, index) {
@@ -2618,7 +2618,7 @@ class _CustomerVisitHistoryDialogState
                         return Row(
                           children: [
                             Expanded(child: Text(date)),
-                            Text('دور \${data['queueNumber'] ?? '—'}'),
+                            Text('دور ${data['queueNumber'] ?? '—'}'),
                             const SizedBox(width: 8),
                             _StatusPill(
                                 status: data['status'] as String? ?? ''),
