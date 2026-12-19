@@ -2795,6 +2795,14 @@ class _CustomerVisitHistoryDialog extends StatefulWidget {
 class _CustomerVisitHistoryDialogState
     extends State<_CustomerVisitHistoryDialog> {
   late final Future<QuerySnapshot<Map<String, dynamic>>> _history;
+  String _savedNote = '';
+
+  String get _noteStorageKey {
+    final identity = widget.customerId?.isNotEmpty == true
+        ? widget.customerId!
+        : normalizeAlgerianPhone(widget.phone);
+    return 'barberly_customer_note_v1_${widget.shopId}_$identity';
+  }
 
   @override
   void initState() {
@@ -2808,63 +2816,103 @@ class _CustomerVisitHistoryDialogState
         : reservations.where('customerPhone',
             isEqualTo: normalizeAlgerianPhone(widget.phone));
     _history = query.orderBy('createdAt', descending: true).limit(50).get();
+    unawaited(_loadSavedNote());
+  }
+
+  Future<void> _loadSavedNote() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final note = preferences.getString(_noteStorageKey) ?? '';
+      if (mounted) setState(() => _savedNote = note);
+    } catch (_) {
+      // Notes remain editable even if this device cannot read local storage.
+    }
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text('زيارات ${widget.customerName}'),
+        title: Text('ملف ${widget.customerName}'),
         content: SizedBox(
           width: 420,
           child: FutureBuilder<QuerySnapshot<Map<String, dynamic>>>(
             future: _history,
             builder: (context, snapshot) {
-              if (snapshot.hasError) {
+              if (snapshot.hasError && _savedNote.isEmpty) {
                 return const Text('تعذر تحميل سجل الزيارات حالياً.');
               }
-              if (!snapshot.hasData) {
+              if (!snapshot.hasData && _savedNote.isEmpty) {
                 return const Padding(
                   padding: EdgeInsets.all(22),
                   child: Center(child: CircularProgressIndicator()),
                 );
               }
-              final docs = snapshot.data!.docs;
+              final docs = snapshot.data?.docs ?? [];
               final completed =
                   docs.where((doc) => doc.data()['status'] == 'completed').length;
-              if (docs.isEmpty) {
-                return const Text('لا توجد زيارات سابقة مسجلة لهذا الزبون.');
+              if (docs.isEmpty && _savedNote.isEmpty) {
+                return const Text('لا توجد زيارات سابقة أو ملاحظات محفوظة لهذا الزبون.');
               }
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('آخر ${docs.length} زيارة · ${completed} خدمة مكتملة',
-                      style: TextStyle(
-                          color: _muted, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 300,
-                    child: ListView.separated(
-                      itemCount: docs.length,
-                      separatorBuilder: (_, __) => const Divider(height: 12),
-                      itemBuilder: (context, index) {
-                        final data = docs[index].data();
-                        final createdAt = data['createdAt'];
-                        final date = createdAt is Timestamp
-                            ? MaterialLocalizations.of(context)
-                                .formatMediumDate(createdAt.toDate())
-                            : 'تاريخ غير متاح';
-                        return Row(
-                          children: [
-                            Expanded(child: Text(date)),
-                            Text('دور ${data['queueNumber'] ?? '—'}'),
-                            const SizedBox(width: 8),
-                            _StatusPill(
-                                status: data['status'] as String? ?? ''),
-                          ],
-                        );
-                      },
+                  if (_savedNote.isNotEmpty) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: _darkModeEnabled
+                            ? const Color(0xFF2A2118)
+                            : const Color(0xFFFFF7E8),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: _gold.withValues(alpha: .35)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text('ملاحظة الحلاق',
+                              style: TextStyle(fontWeight: FontWeight.w900)),
+                          const SizedBox(height: 5),
+                          SelectableText(_savedNote),
+                          const SizedBox(height: 4),
+                          Text('محفوظة على هذا الجهاز',
+                              style: TextStyle(color: _muted, fontSize: 10)),
+                        ],
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (docs.isEmpty)
+                    const Text('لا توجد زيارات سابقة مسجلة.')
+                  else ...[
+                    Text('آخر ${docs.length} زيارة · $completed خدمة مكتملة',
+                        style: TextStyle(
+                            color: _muted, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 300,
+                      child: ListView.separated(
+                        itemCount: docs.length,
+                        separatorBuilder: (_, __) => const Divider(height: 12),
+                        itemBuilder: (context, index) {
+                          final data = docs[index].data();
+                          final createdAt = data['createdAt'];
+                          final date = createdAt is Timestamp
+                              ? MaterialLocalizations.of(context)
+                                  .formatMediumDate(createdAt.toDate())
+                              : 'تاريخ غير متاح';
+                          return Row(
+                            children: [
+                              Expanded(child: Text(date)),
+                              Text('دور ${data['queueNumber'] ?? '—'}'),
+                              const SizedBox(width: 8),
+                              _StatusPill(
+                                  status: data['status'] as String? ?? ''),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ],
               );
             },
@@ -2872,16 +2920,19 @@ class _CustomerVisitHistoryDialogState
         ),
         actions: [
           TextButton.icon(
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) => _CustomerNoteDialog(
-                shopId: widget.shopId,
-                customerId: widget.customerId,
-                phone: widget.phone,
-              ),
-            ),
+            onPressed: () async {
+              await showDialog<void>(
+                context: context,
+                builder: (_) => _CustomerNoteDialog(
+                  shopId: widget.shopId,
+                  customerId: widget.customerId,
+                  phone: widget.phone,
+                ),
+              );
+              await _loadSavedNote();
+            },
             icon: const Icon(Icons.edit_note_rounded),
-            label: const Text('ملاحظة'),
+            label: const Text('تعديل الملاحظة'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context),
