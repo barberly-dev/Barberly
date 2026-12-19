@@ -12,35 +12,36 @@ import 'app_update.dart';
 import 'auth_identity.dart';
 import 'notifications.dart';
 import 'spark_backend.dart';
+import 'engagement_hub.dart';
 
-bool _darkModeEnabled = false;
+bool _darkModeEnabled = true;
 Color get _ink => _darkModeEnabled
-    ? const Color(0xFFEAF1EC)
+    ? const Color(0xFFF4F1EB)
     : const Color(0xFF14211F);
-const _gold = Color(0xFFC6F36B);
+const _gold = Color(0xFFFFB547);
 Color get _cream => _darkModeEnabled
-    ? const Color(0xFF101815)
+    ? const Color(0xFF0B0B0D)
     : const Color(0xFFF3F6F3);
 Color get _muted => _darkModeEnabled
-    ? const Color(0xFFAAB9B0)
+    ? const Color(0xFFB9B0A4)
     : const Color(0xFF73817C);
 Color get _line => _darkModeEnabled
-    ? const Color(0xFF34433B)
+    ? const Color(0xFF3A332C)
     : const Color(0xFFE1E9E3);
 
 const _themePreferenceKey = 'barberly_theme_mode_v1';
 final ValueNotifier<ThemeMode> _barberlyThemeMode =
-    ValueNotifier<ThemeMode>(ThemeMode.light);
+    ValueNotifier<ThemeMode>(ThemeMode.dark);
 
 Future<void> _loadThemePreference() async {
   try {
     final preferences = await SharedPreferences.getInstance();
-    _darkModeEnabled = preferences.getString(_themePreferenceKey) == 'dark';
+    _darkModeEnabled = (preferences.getString(_themePreferenceKey) ?? 'dark') == 'dark';
     _barberlyThemeMode.value =
         _darkModeEnabled ? ThemeMode.dark : ThemeMode.light;
   } catch (_) {
-    _darkModeEnabled = false;
-    _barberlyThemeMode.value = ThemeMode.light;
+    _darkModeEnabled = true;
+    _barberlyThemeMode.value = ThemeMode.dark;
   }
 }
 
@@ -72,6 +73,16 @@ Widget _themeModeAction() => IconButton(
       icon: Icon(
         _darkModeEnabled ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
       ),
+    );
+
+Widget _openEngagementAction(BuildContext context) => IconButton(
+      tooltip: 'اكتشف ستايلك',
+      onPressed: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const BarberlyEngagementHub(),
+        ),
+      ),
+      icon: const Icon(Icons.auto_awesome_rounded),
     );
 
 /// Reservation states that still occupy a place in the shop queue.
@@ -157,20 +168,20 @@ class BarberlyFirebase {
 
 ThemeData _theme({bool dark = false}) {
   const lightForest = Color(0xFF173D35);
-  const darkForest = Color(0xFF2D604A);
+  const darkForest = Color(0xFFFFA726);
   const lightSurface = Color(0xFFFFFFFF);
-  const darkSurface = Color(0xFF1B2821);
+  const darkSurface = Color(0xFF191919);
   const lightBackground = Color(0xFFF3F6F3);
-  const darkBackground = Color(0xFF101815);
+  const darkBackground = Color(0xFF0B0B0D);
   const lightInk = Color(0xFF14211F);
-  const darkInk = Color(0xFFEAF1EC);
+  const darkInk = Color(0xFFF4F1EB);
   const lightMuted = Color(0xFF73817C);
-  const darkMuted = Color(0xFFAAB9B0);
+  const darkMuted = Color(0xFFB9B0A4);
   const lightLine = Color(0xFFE1E9E3);
-  const darkLine = Color(0xFF34433B);
+  const darkLine = Color(0xFF3A332C);
 
   final forest = dark ? darkForest : lightForest;
-  final primary = dark ? const Color(0xFFA9D58C) : lightForest;
+  final primary = dark ? const Color(0xFFFFB547) : lightForest;
   final surface = dark ? darkSurface : lightSurface;
   final background = dark ? darkBackground : lightBackground;
   final ink = dark ? darkInk : lightInk;
@@ -180,7 +191,7 @@ ThemeData _theme({bool dark = false}) {
     seedColor: forest,
     brightness: dark ? Brightness.dark : Brightness.light,
     primary: primary,
-    secondary: _gold,
+    secondary: dark ? const Color(0xFFFFD166) : _gold,
     surface: surface,
     error: const Color(0xFFFF8A80),
   );
@@ -257,10 +268,10 @@ ThemeData _theme({bool dark = false}) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: forest,
-        foregroundColor: Colors.white,
-        disabledBackgroundColor: dark ? const Color(0xFF34443B) : const Color(0xFFDCE4DE),
-        disabledForegroundColor: dark ? const Color(0xFFAAB9B0) : const Color(0xFF8A9690),
+        backgroundColor: dark ? const Color(0xFFFFB547) : forest,
+        foregroundColor: dark ? const Color(0xFF17120B) : Colors.white,
+        disabledBackgroundColor: dark ? const Color(0xFF3A3025) : const Color(0xFFDCE4DE),
+        disabledForegroundColor: dark ? const Color(0xFFB9B0A4) : const Color(0xFF8A9690),
         minimumSize: const Size.fromHeight(60),
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -440,21 +451,25 @@ class _FirebaseSetupPage extends StatelessWidget {
 class _BrandMark extends StatelessWidget {
   const _BrandMark();
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Column(
     mainAxisSize: MainAxisSize.min,
     children: [
       Container(
         width: 84,
         height: 84,
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
+          gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF214F43), Color(0xFF102A25)],
+            colors: dark
+                ? const [Color(0xFF342419), Color(0xFF0B0B0D)]
+                : const [Color(0xFF214F43), Color(0xFF102A25)],
           ),
           borderRadius: BorderRadius.circular(28),
-          boxShadow: const [
-            BoxShadow(color: Color(0x26214F43), blurRadius: 28, offset: Offset(0, 13)),
+          boxShadow: [
+            BoxShadow(color: (dark ? const Color(0xFFFFB547) : const Color(0xFF214F43)).withValues(alpha: .14), blurRadius: 28, offset: const Offset(0, 13)),
           ],
         ),
         child: const Stack(
@@ -486,6 +501,7 @@ class _BrandMark extends StatelessWidget {
       ),
     ],
   );
+  }
 }
 
 class _InfoCard extends StatelessWidget {
@@ -1706,6 +1722,7 @@ class _CustomerJoinPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('BARBERLY'), actions: [
+          _openEngagementAction(context),
           _themeModeAction(),
           IconButton(
               tooltip: 'تسجيل الخروج',
@@ -1924,6 +1941,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
         .doc(widget.user.uid);
     return Scaffold(
       appBar: AppBar(title: const Text('دوري'), actions: [
+        _openEngagementAction(context),
         _themeModeAction(),
         IconButton(
             onPressed: () => FirebaseAuth.instance.signOut(),
@@ -2088,6 +2106,18 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                               (shop['averageServiceMinutes'] as num?)?.toInt() ?? 20,
                           status: status,
                         ),
+                        if (status == 'waiting') ...[
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const BarberlyEngagementHub(),
+                              ),
+                            ),
+                            icon: const Icon(Icons.auto_awesome_rounded),
+                            label: const Text('استكشف قصّات جديدة أثناء الانتظار'),
+                          ),
+                        ],
                         const SizedBox(height: 12),
                         _Metric(
                             value: _statusLabel(status),
@@ -3030,7 +3060,7 @@ class _ShopSubscriptionNotice extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Card(
       color: active
-          ? (dark ? const Color(0xFF26382C) : const Color(0xFFF0F6E8))
+          ? (dark ? const Color(0xFF2A2118) : const Color(0xFFF0F6E8))
           : (dark ? const Color(0xFF402B2A) : const Color(0xFFFFF0ED)),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -3038,7 +3068,7 @@ class _ShopSubscriptionNotice extends StatelessWidget {
           Icon(
             active ? Icons.workspace_premium_outlined : Icons.warning_amber_rounded,
             color: active
-                ? (dark ? const Color(0xFFA9D58C) : const Color(0xFF285A4B))
+                ? (dark ? const Color(0xFFFFC66D) : const Color(0xFF285A4B))
                 : const Color(0xFFFF8A80),
           ),
           const SizedBox(width: 10),
@@ -3907,13 +3937,22 @@ class _WelcomeCard extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(22, 21, 22, 23),
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(28),
-      gradient: const LinearGradient(
+      gradient: LinearGradient(
         begin: Alignment.topRight,
         end: Alignment.bottomLeft,
-        colors: [Color(0xFF214F43), Color(0xFF102A25), Color(0xFF0D201D)],
+        colors: Theme.of(context).brightness == Brightness.dark
+            ? const [Color(0xFF342419), Color(0xFF191311), Color(0xFF0B0B0D)]
+            : const [Color(0xFF214F43), Color(0xFF102A25), Color(0xFF0D201D)],
       ),
-      boxShadow: const [
-        BoxShadow(color: Color(0x1F173D35), blurRadius: 24, offset: Offset(0, 12)),
+      boxShadow: [
+        BoxShadow(
+          color: (Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFFFFB547)
+                  : const Color(0xFF173D35))
+              .withValues(alpha: .12),
+          blurRadius: 24,
+          offset: const Offset(0, 12),
+        ),
       ],
     ),
     child: Stack(
@@ -4029,7 +4068,7 @@ class _MetricCard extends StatelessWidget {
             color: Theme.of(context).colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(14),
           ),
-          child: Icon(icon, color: const Color(0xFF315D4F), size: 21),
+          child: Icon(icon, color: Theme.of(context).colorScheme.primary, size: 21),
         ),
         const SizedBox(width: 10),
         Expanded(

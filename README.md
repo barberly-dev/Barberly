@@ -11,7 +11,7 @@ Arabic-first queue and appointment management for independent barbers.
 ## Approved product rules
 
 - Each barber operates and purchases their own BARBERLY subscription separately. There is no multi-barber/staff management inside one shop account.
-- Customers use BARBERLY for free; only the barber/shop owner has a 14-day trial followed by monthly or yearly plans.
+- Customers use BARBERLY for free. Trials are disabled by default and are never granted automatically; the owner may manually grant a trial or activate a barber subscription. Payment proof is not required in the current manual activation process.
 - Sign-in accepts an Algerian phone number or email address plus a password. Email verification and SMS verification are not required. Phone-number ownership is not proven by password login; the barber checks the customer in person before accepting the private invitation.
 - Shop discovery is private/manual only. There is no public directory, city search, map, or open discovery.
 - Suspending an account blocks BARBERLY features; it does not disable the user's Firebase Authentication identity.
@@ -33,9 +33,9 @@ The existing Firebase project is `barberly-1f089` in `europe-west1` on the Spark
 
 ## Current published Android version
 
-BARBERLY **2.0.1 (build 10)** is published for both apps. Each application is distributed as one signed universal APK. The release workflow verified package identity, SHA-256, signing certificate, and update compatibility with 2.0.0.
+BARBERLY **3.0.0 (build 13)** is published for the Barber and Customer apps. The release also includes the native Owner Android app. Each application is distributed as one signed APK for ARMv7 and ARM64. The release workflow verified package identity, SHA-256, signing certificate, and update compatibility.
 
-- [BARBERLY 2.0.1 release](https://github.com/barberly-dev/BARBERLY-Updates/releases/tag/V2.0.1)
+- [BARBERLY 3.0.0 release](https://github.com/barberly-dev/BARBERLY-Updates/releases/tag/V3.0.0)
 - [Owner dashboard](https://barberly-1f089.web.app/)
 
 ## Notifications
