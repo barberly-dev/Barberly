@@ -16,10 +16,14 @@ void main() {
 
     expect(find.text('اكتشف ستايلك'), findsOneWidget);
     expect(find.text('اختَر القَصّة التي تشبهك'), findsOneWidget);
-    expect(find.text('مستشار الستايل'), findsOneWidget);
-    expect(find.text('إنجازاتك'), findsOneWidget);
-    expect(find.text('نصائح الحلاق'), findsOneWidget);
     expect(find.byType(CustomPaint), findsWidgets);
+
+    await tester.scrollUntilVisible(find.text('مستشار الستايل'), 260);
+    expect(find.text('مستشار الستايل'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('إنجازاتك'), 260);
+    expect(find.text('إنجازاتك'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('نصائح الحلاق'), 260);
+    expect(find.text('نصائح الحلاق'), findsOneWidget);
   });
 
   testWidgets('style quiz returns a recommendation and can save a favorite',
@@ -29,7 +33,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('اعرض اقتراحاتي'));
+    await tester.scrollUntilVisible(find.text('اعرض اقتراحاتي'), 260);
     await tester.tap(find.text('اعرض اقتراحاتي'));
     await tester.pumpAndSettle();
 
@@ -44,9 +48,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('مستقيم'));
+    await tester.scrollUntilVisible(find.text('مستقيم'), 260);
     await tester.tap(find.text('مستقيم'));
+    await tester.scrollUntilVisible(find.text('بسيط وعملي'), 180);
     await tester.tap(find.text('بسيط وعملي'));
+    await tester.scrollUntilVisible(find.text('اعرض اقتراحاتي'), 180);
     await tester.tap(find.text('اعرض اقتراحاتي'));
     await tester.pumpAndSettle();
 
