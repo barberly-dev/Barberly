@@ -14,3 +14,13 @@ void main() {
     expect(statusLabel('free'), 'مجاني');
   });
 }
+
+  test('owner light and dark themes expose distinct brightness and surfaces', () {
+    final light = ownerTheme();
+    final dark = ownerTheme(dark: true);
+
+    expect(light.brightness, Brightness.light);
+    expect(dark.brightness, Brightness.dark);
+    expect(light.scaffoldBackgroundColor, isNot(dark.scaffoldBackgroundColor));
+    expect(light.colorScheme.surface, isNot(dark.colorScheme.surface));
+  });
