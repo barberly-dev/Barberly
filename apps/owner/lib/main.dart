@@ -52,7 +52,7 @@ Widget _ownerThemeAction() => ValueListenableBuilder<ThemeMode>(
   ),
 );
 
-ThemeData _ownerTheme({bool dark = false}) {
+ThemeData ownerTheme({bool dark = false}) {
   final background = dark ? const Color(0xFF101815) : canvas;
   final surface = dark ? const Color(0xFF1B2821) : Colors.white;
   final foreground = dark ? const Color(0xFFEAF1EC) : const Color(0xFF14211F);
@@ -144,8 +144,8 @@ class OwnerApp extends StatelessWidget {
     builder: (context, mode, _) => MaterialApp(
       title: 'BARBERLY — المالك',
       debugShowCheckedModeBanner: false,
-      theme: _ownerTheme(),
-      darkTheme: _ownerTheme(dark: true),
+      theme: ownerTheme(),
+      darkTheme: ownerTheme(dark: true),
       themeMode: mode,
       home: startupError == null
           ? const AuthGate()
