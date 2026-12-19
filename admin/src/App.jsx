@@ -13,7 +13,7 @@ const pages = [
 ];
 const fmtDate = v => { if(!v)return '—'; const d=typeof v.toDate==='function'?v.toDate():new Date(v); return Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat('ar-DZ',{dateStyle:'medium',timeStyle:'short'}).format(d); };
 const dateValue = v => { if(!v)return 0; const d=typeof v.toDate==='function'?v.toDate():new Date(v); return Number.isNaN(d.getTime())?0:d.getTime(); };
-const label = s => ({open:'مفتوح',closed:'مغلق',break:'استراحة',waiting:'في الانتظار',called:'تم النداء',serving:'قيد الخدمة',completed:'مكتمل',cancelled:'ملغى',skipped:'لم يحضر',barber:'حلاق',customer:'زبون',active:'نشط',trial:'تجريبي',expired:'منتهٍ',suspended:'معلّق',free:'مجاني',monthly:'شهري',yearly:'سنوي'}[s]||s||'—');
+const label = s => ({open:'مفتوح',closed:'مغلق',break:'استراحة',waiting:'في الانتظار',called:'تم النداء',serving:'قيد الخدمة',completed:'مكتمل',cancelled:'ملغى',skipped:'لم يحضر',barber:'حلاق',customer:'زبون',active:'نشط',trial:'تجريبي',expired:'منتهٍ',suspended:'معلّق',deleted:'محذوف من المنصة',free:'مجاني',monthly:'شهري',yearly:'سنوي'}[s]||s||'—');
 const display = v => v===null||v===undefined||v===''?'—':typeof v==='object'?(v.toDate?fmtDate(v):JSON.stringify(v)):String(v);
 const csvCell = v => '"' + String(v??'').replaceAll('"','""') + '"';
 function downloadCsv(name, headers, rows) {
@@ -209,7 +209,9 @@ function AuditLogs({rows,loading,onRefresh}){
   'account.reactivate':'إعادة تفعيل حساب',
   'subscription.update':'تعديل اشتراك',
   'reservation.transition':'تغيير حالة حجز',
-  'account.profile.update':'تعديل بيانات حساب'
+  'account.profile.update':'تعديل بيانات حساب',
+  'shop.archive':'حذف/أرشفة محل', 'shop.restore':'استعادة محل',
+  'account.delete':'حذف حساب من المنصة', 'account.restore':'استعادة حساب'
  };
  return <>
   <div className="page-title"><div><small>الأمان والمساءلة</small><h1>سجل العمليات الإدارية</h1><p>سجل متسلسل للعمليات التي نفذها المالك عبر قواعد Firestore المقيدة.</p></div><div className="title-actions"><b>{rows.length} سجل محمّل</b><button className="export" disabled={loading} onClick={onRefresh}><RefreshCw size={15}/> {loading?'جارٍ التحديث…':'تحديث السجل'}</button></div></div>
@@ -231,6 +233,7 @@ function Detail({item,onClose,onAction,busy}){
  const isAccount=item.kind==='حساب';
  const isReservation=item.kind==='حجز';
  const suspended=item.platformStatus==='suspended';
+ const deleted=item.platformStatus==='deleted';
  const [shopForm,setShopForm]=useState({name:item.name||'',city:item.city||'',phone:item.phone||'',averageServiceMinutes:String(item.averageServiceMinutes??20)});
  const [accountForm,setAccountForm]=useState({displayName:item.displayName||'',phoneNumber:item.phoneNumber||''});
  const [subscriptionForm,setSubscriptionForm]=useState({
@@ -272,7 +275,7 @@ function Detail({item,onClose,onAction,busy}){
      <label>متوسط مدة الخدمة (دقيقة)<input type="number" min="5" max="120" value={shopForm.averageServiceMinutes} onChange={e=>setShopForm({...shopForm,averageServiceMinutes:e.target.value})}/></label>
      <button className="primary" disabled={busy}>حفظ بيانات المحل</button>
     </form>
-    <div className="action-row"><button className="export" disabled={busy||item.status==='open'} onClick={()=>action('adminUpdateShop',{shopId,status:'open'})}>فتح المحل</button><button className="export" disabled={busy||item.status==='closed'} onClick={()=>action('adminUpdateShop',{shopId,status:'closed'})}>إغلاق المحل</button></div>
+    <div className="action-row"><button className="export" disabled={busy||item.status==='open'||deleted} onClick={()=>action('adminUpdateShop',{shopId,status:'open'})}>فتح المحل</button><button className="export" disabled={busy||item.status==='closed'||deleted} onClick={()=>action('adminUpdateShop',{shopId,status:'closed'})}>إغلاق المحل</button><button className={'export '+(deleted?'':'danger-action')} disabled={busy} onClick={()=>{if(window.confirm(deleted?'استعادة المحل إلى المنصة؟ سيبقى مغلقاً حتى تفتحه يدوياً.':'حذف المحل من المنصة وأرشفة سجلاته دون محو الحجوزات والتقييمات؟'))action(deleted?'adminRestoreShop':'adminArchiveShop',{shopId});}}>{deleted?'استعادة المحل':'حذف المحل'}</button></div><p className="form-hint">الحذف هنا آمن وقابل للاستعادة: يُخفى المحل عن الخدمة ولا تُمحى الحجوزات أو التقييمات التاريخية. لا يمكن أرشفة محل لديه أدوار نشطة.</p>
    </div>}
    {isAccount&&<div className="detail-actions"><b>إدارة الحساب</b>
     <form className="admin-form" onSubmit={saveAccount}>
@@ -280,8 +283,8 @@ function Detail({item,onClose,onAction,busy}){
      <label>الهاتف الجزائري<input dir="ltr" value={accountForm.phoneNumber} onChange={e=>setAccountForm({...accountForm,phoneNumber:e.target.value})} maxLength={13} required/></label>
      <button className="primary" disabled={busy}>حفظ بيانات الحساب</button>
     </form>
-    <div className="action-row"><button className={'export '+(suspended?'':'danger-action')} disabled={busy} onClick={()=>{if(window.confirm(suspended?'إعادة تفعيل الحساب داخل BARBERLY؟':'تعليق الحساب داخل BARBERLY ومنعه من استخدام خدمات المنصة؟'))action('adminSetAccountStatus',{uid,suspended:!suspended});}}>{suspended?'إعادة تفعيل الحساب':'تعليق الحساب'}</button></div>
-    <p className="form-hint">التعليق يمنع استخدام خدمات BARBERLY، لكنه لا يعطّل حساب Firebase Authentication.</p>
+    <div className="action-row">{!deleted&&<button className={'export '+(suspended?'':'danger-action')} disabled={busy} onClick={()=>{if(window.confirm(suspended?'إعادة تفعيل الحساب داخل BARBERLY؟':'تعليق الحساب داخل BARBERLY ومنعه من استخدام خدمات المنصة؟'))action('adminSetAccountStatus',{uid,suspended:!suspended});}}>{suspended?'إعادة تفعيل الحساب':'تعليق الحساب'}</button>}<button className={'export '+(deleted?'':'danger-action')} disabled={busy} onClick={()=>{if(window.confirm(deleted?'استعادة الحساب إلى BARBERLY؟':'حذف الحساب من خدمات BARBERLY؟ سيُمنع من الاستخدام مع الاحتفاظ بسجله التاريخي وإمكانية الاستعادة.'))action(deleted?'adminRestoreAccount':'adminDeleteAccount',{uid});}}>{deleted?'استعادة الحساب':'حذف الحساب'}</button></div>
+    <p className="form-hint">التعليق أو الحذف المنطقي يمنع استخدام خدمات BARBERLY، لكنه لا يحذف مستخدم Firebase Authentication ولا يمحو سجلاته التاريخية.</p>
    </div>}
    {isReservation&&<div className="detail-actions"><b>إدارة الحجز والطابور</b><div className="action-row">
     {(nextStates[item.status]||[]).map(status=><button key={status} className="export" disabled={busy} onClick={()=>{if(window.confirm('تأكيد تغيير حالة الحجز إلى '+label(status)+'؟'))action('adminTransitionReservation',{shopId:item.shopId,reservationId,status});}}>{label(status)}</button>)}
@@ -297,7 +300,7 @@ function Detail({item,onClose,onAction,busy}){
     <p className="form-hint">هذه إدارة لحالة الخطة وتواريخها فقط؛ لا توجد مدفوعات أو خصم آلي.</p>
    </div>}
    {busy&&<p className="detail-foot">جارٍ تنفيذ العملية وتحديث السجلات…</p>}
-   {!busy&&<p className="detail-foot">كل إجراء إداري يُسجل مع القيم السابقة واللاحقة. الحذف النهائي وتغيير صلاحية المالك خارج اللوحة.</p>}
+   {!busy&&<p className="detail-foot">كل إجراء إداري يُسجل مع القيم السابقة واللاحقة. الحذف من المنصة قابل للاستعادة ولا يمحو السجلات التاريخية أو حساب Firebase Authentication.</p>}
   </section>
  </div>;
 }
