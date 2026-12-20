@@ -6,12 +6,11 @@ on:
   push:
     branches: [main]
     paths:
-      - 'apps/barber/pubspec.yaml'
-      - 'apps/customer/pubspec.yaml'
-      - 'apps/owner/pubspec.yaml'
-      - 'apps/owner/lib/**'
-      - 'apps/owner/test/**'
-      - 'packages/barberly_core/lib/**'
+      - 'apps/barber/**'
+      - 'apps/customer/**'
+      - 'apps/owner/**'
+      - 'packages/barberly_core/**'
+      - '.github/scripts/**'
       - '.github/workflows/publish-android-update.yml'
   workflow_dispatch:
 
@@ -24,7 +23,60 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  detect-changes:
+    name: Detect apps that need a new APK
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.detect.outputs.apps }}
+    steps:
+      - name: Checkout BARBERLY source
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Detect affected applications
+        id: detect
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" || -z "${BEFORE_SHA:-}" || "$BEFORE_SHA" =~ ^0+$ ]]; then
+            echo 'apps=["barber","customer","owner"]' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --name-only "$BEFORE_SHA" "$HEAD_SHA" > "$RUNNER_TEMP/changed-files.txt"
+          python3 - "$RUNNER_TEMP/changed-files.txt" "$GITHUB_OUTPUT" <<'PY'
+          import json, pathlib, sys
+          changed = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+          apps = set()
+          for path in changed:
+              if path.startswith(".github/scripts/"):
+                  apps.update(("barber", "customer", "owner"))
+              elif path in (
+                  "packages/barberly_core/pubspec.yaml",
+                  "packages/barberly_core/lib/app_update.dart",
+              ):
+                  apps.update(("barber", "customer", "owner"))
+              elif path.startswith("apps/barber/"):
+                  apps.add("barber")
+              elif path.startswith("apps/customer/"):
+                  apps.add("customer")
+              elif path.startswith("apps/owner/"):
+                  apps.add("owner")
+              elif path.startswith("packages/barberly_core/"):
+                  apps.update(("barber", "customer"))
+          if not apps:
+              apps.update(("barber", "customer", "owner"))
+          ordered = [app for app in ("barber", "customer", "owner") if app in apps]
+          with open(sys.argv[2], "a", encoding="utf-8") as output:
+              output.write("apps=" + json.dumps(ordered) + "\\n")
+          print("Affected APKs: " + ", ".join(ordered))
+          PY
+
   build:
+    needs: detect-changes
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-barberly-release]')) }}
     name: Build and sign ${{ matrix.app }} APK
     runs-on: ubuntu-latest
@@ -32,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [barber, customer, owner]
+        app: ${{ fromJSON(needs.detect-changes.outputs.apps) }}
     env:
       GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.parallel=false -Dorg.gradle.workers.max=2 -Dkotlin.compiler.execution.strategy=in-process
       CI: true
@@ -41,26 +93,19 @@ jobs:
       - name: Checkout BARBERLY source
         uses: actions/checkout@v5
 
-      - name: Read and validate release version
-        id: release
+      - name: Validate selected app version
         shell: bash
+        env:
+          APP: ${{ matrix.app }}
         run: |
           set -euo pipefail
-          BARBER_VERSION="$(sed -n "s/^version: *['\"]\?\([^'\"]*\)['\"]\?$/\1/p" apps/barber/pubspec.yaml | head -n1)"
-          CUSTOMER_VERSION="$(sed -n "s/^version: *['\"]\?\([^'\"]*\)['\"]\?$/\1/p" apps/customer/pubspec.yaml | head -n1)"
-          if [[ -z "$BARBER_VERSION" || "$BARBER_VERSION" != "$CUSTOMER_VERSION" ]]; then
-            echo "::error::Barber and customer app versions must match."
+          APP_VERSION="$(sed -n "s/^version: *['\\"]\\?\\([^'\\"]*\\)['\\"]\\?$/\\1/p" "apps/$APP/pubspec.yaml" | head -n1)"
+          VERSION="${APP_VERSION%%+*}"
+          BUILD="${APP_VERSION##*+}"
+          if [[ -z "$APP_VERSION" || "$VERSION" == "$BUILD" || ! "$BUILD" =~ ^[0-9]+$ ]]; then
+            echo "::error::Expected apps/$APP version format x.y.z+build."
             exit 1
           fi
-          VERSION="${BARBER_VERSION%%+*}"
-          BUILD="${BARBER_VERSION##*+}"
-          if [[ "$VERSION" == "$BUILD" || ! "$BUILD" =~ ^[0-9]+$ ]]; then
-            echo "::error::Expected pubspec version format x.y.z+build."
-            exit 1
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
-          echo "tag=V$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -332,7 +377,8 @@ jobs:
           retention-days: 14
 
   publish:
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-barberly-release]')) }}
+    needs: [detect-changes, build]
+    if: ${{ always() && needs.detect-changes.result == 'success' && needs.build.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-barberly-release]')) }}
     name: Verify all APKs and publish stable update
     runs-on: ubuntu-latest
     needs: build
@@ -341,28 +387,51 @@ jobs:
       - name: Checkout BARBERLY source
         uses: actions/checkout@v5
 
-      - name: Read release version
+      - name: Read per-app versions and release identity
         id: release
         shell: bash
+        env:
+          CHANGED_APPS: ${{ needs.detect-changes.outputs.apps }}
         run: |
           set -euo pipefail
-          VERSION_LINE="$(sed -n "s/^version: *['\"]\?\([^'\"]*\)['\"]\?$/\1/p" apps/barber/pubspec.yaml | head -n1)"
-          CUSTOMER_LINE="$(sed -n "s/^version: *['\"]\?\([^'\"]*\)['\"]\?$/\1/p" apps/customer/pubspec.yaml | head -n1)"
-          OWNER_LINE="$(sed -n "s/^version: *['\"]\?\([^'\"]*\)['\"]\?$/\1/p" apps/owner/pubspec.yaml | head -n1)"
-          test -n "$VERSION_LINE" && test "$VERSION_LINE" = "$CUSTOMER_LINE" && test -n "$OWNER_LINE"
-          VERSION="${VERSION_LINE%%+*}"
-          BUILD="${VERSION_LINE##*+}"
-          OWNER_VERSION="${OWNER_LINE%%+*}"
-          OWNER_BUILD="${OWNER_LINE##*+}"
-          if [[ ! "$OWNER_BUILD" =~ ^[0-9]+$ ]]; then
-            echo "::error::Owner version must use x.y.z+build format."
-            exit 1
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
-          echo "owner_version=$OWNER_VERSION" >> "$GITHUB_OUTPUT"
-          echo "owner_build=$OWNER_BUILD" >> "$GITHUB_OUTPUT"
-          echo "tag=V$VERSION" >> "$GITHUB_OUTPUT"
+          python3 - "$CHANGED_APPS" "$GITHUB_OUTPUT" "$GITHUB_RUN_NUMBER" <<'PY'
+          import json, pathlib, re, sys
+          changed = set(json.loads(sys.argv[1]))
+          output = pathlib.Path(sys.argv[2])
+          run_number = sys.argv[3]
+          versions = {}
+          for app in ("barber", "customer", "owner"):
+              text = pathlib.Path(f"apps/{app}/pubspec.yaml").read_text(encoding="utf-8")
+              match = re.search(r"^version:\\s*['\\"]?([0-9]+\\.[0-9]+\\.[0-9]+)\\+([0-9]+)['\\"]?\\s*$", text, re.M)
+              if not match:
+                  raise SystemExit(f"Invalid version in apps/{app}/pubspec.yaml")
+              versions[app] = (match.group(1), int(match.group(2)))
+          if {"barber", "customer"}.issubset(changed):
+              if versions["barber"] != versions["customer"]:
+                  tag = f"BARBER-CUSTOMER-{run_number}"
+                  label = f"Barber {versions['barber'][0]} / Customer {versions['customer'][0]}"
+              else:
+                  tag = f"V{versions['barber'][0]}"
+                  label = versions["barber"][0]
+          elif "barber" in changed:
+              tag = f"BARBER-V{versions['barber'][0]}-B{versions['barber'][1]}"
+              label = f"Barber {versions['barber'][0]}"
+          elif "customer" in changed:
+              tag = f"CUSTOMER-V{versions['customer'][0]}-B{versions['customer'][1]}"
+              label = f"Customer {versions['customer'][0]}"
+          else:
+              tag = f"OWNER-V{versions['owner'][0]}-B{versions['owner'][1]}"
+              label = f"Owner {versions['owner'][0]}"
+          values = {
+              "tag": tag,
+              "label": label,
+              "changed_apps": json.dumps(sorted(changed)),
+          }
+          for key, value in values.items():
+              with output.open("a", encoding="utf-8") as handle:
+                  handle.write(f"{key}={value}\\n")
+          print(f"Release identity: {tag}; changed apps: {', '.join(sorted(changed))}")
+          PY
 
       - name: Download all isolated APK artifacts
         uses: actions/download-artifact@v4
@@ -370,6 +439,28 @@ jobs:
           pattern: barberly-apk-*
           path: release-output
           merge-multiple: true
+
+      - name: Reuse verified APKs for unchanged applications
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.BARBERLY_UPDATES_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN" || { echo "::error::BARBERLY_UPDATES_TOKEN is required."; exit 1; }
+          BASELINE_TAG="$(gh release list --repo barberly-dev/BARBERLY-Updates --limit 1 --json tagName --jq '.[0].tagName')"
+          test -n "$BASELINE_TAG" || { echo "::error::No previously verified BARBERLY release is available for unchanged APKs."; exit 1; }
+          mkdir -p "$RUNNER_TEMP/barberly-baseline" release-output
+          for APP in barber customer owner; do
+            APK="barberly-$APP.apk"
+            if [[ ! -s "release-output/$APK" ]]; then
+              gh release download "$BASELINE_TAG" --repo barberly-dev/BARBERLY-Updates --pattern "$APK" --dir "$RUNNER_TEMP/barberly-baseline"
+              test -s "$RUNNER_TEMP/barberly-baseline/$APK"
+              cp "$RUNNER_TEMP/barberly-baseline/$APK" "release-output/$APK"
+              echo "Reused the previously signed $APP APK from $BASELINE_TAG."
+            else
+              echo "Built a new $APP APK for this change."
+            fi
+          done
 
       - name: Verify APK files, package identities, signatures and checksums
         id: checksums
@@ -414,8 +505,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.BARBERLY_UPDATES_TOKEN }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
-          RELEASE_VERSION: ${{ steps.release.outputs.version }}
-          OWNER_VERSION: ${{ steps.release.outputs.owner_version }}
+          RELEASE_VERSION: ${{ steps.release.outputs.label }}
         run: |
           set -euo pipefail
           test -n "$GH_TOKEN" || { echo "::error::BARBERLY_UPDATES_TOKEN is required."; exit 1; }
@@ -437,7 +527,7 @@ jobs:
               release-output/barberly-owner.apk \
               --repo barberly-dev/BARBERLY-Updates \
               --title "BARBERLY $RELEASE_VERSION" \
-              --notes "BARBERLY Android release $RELEASE_VERSION. Includes native BARBERLY Owner $OWNER_VERSION. All APKs signed with the verified shared release key; SHA-256 verified by CI."
+              --notes "BARBERLY application update: $RELEASE_VERSION. Only affected applications were rebuilt; unchanged signed APKs were reused from the latest verified release. All three package IDs, signatures and SHA-256 checksums were verified by CI."
           fi
           for APK_NAME in barberly-barber.apk barberly-customer.apk barberly-owner.apk; do
             ASSET_URL="$(gh release view "$RELEASE_TAG" --repo barberly-dev/BARBERLY-Updates --json assets --jq ".assets[] | select(.name == \"$APK_NAME\") | .url")"
@@ -447,70 +537,59 @@ jobs:
 
       - name: Publish verified manifests to public repository
         env:
-          RELEASE_VERSION: ${{ steps.release.outputs.version }}
-          RELEASE_BUILD: ${{ steps.release.outputs.build }}
+          CHANGED_APPS: ${{ steps.release.outputs.changed_apps }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          BARBER_VERSION: ${{ steps.release.outputs.barber_version }}
+          BARBER_BUILD: ${{ steps.release.outputs.barber_build }}
+          CUSTOMER_VERSION: ${{ steps.release.outputs.customer_version }}
+          CUSTOMER_BUILD: ${{ steps.release.outputs.customer_build }}
+          OWNER_VERSION: ${{ steps.release.outputs.owner_version }}
+          OWNER_BUILD: ${{ steps.release.outputs.owner_build }}
           BARBER_SHA: ${{ steps.checksums.outputs.barber }}
           CUSTOMER_SHA: ${{ steps.checksums.outputs.customer }}
           OWNER_SHA: ${{ steps.checksums.outputs.owner }}
-          OWNER_VERSION: ${{ steps.release.outputs.owner_version }}
-          OWNER_BUILD: ${{ steps.release.outputs.owner_build }}
         working-directory: updates
         run: |
           set -euo pipefail
-          BARBER_URL="https://github.com/barberly-dev/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-barber.apk"
-          CUSTOMER_URL="https://github.com/barberly-dev/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-customer.apk"
-          OWNER_URL="https://github.com/barberly-dev/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-owner.apk"
-          python3 - "$RELEASE_VERSION" "$RELEASE_BUILD" "$BARBER_URL" "$BARBER_SHA" "$CUSTOMER_URL" "$CUSTOMER_SHA" "$OWNER_VERSION" "$OWNER_BUILD" "$OWNER_URL" "$OWNER_SHA" <<'PY'
+          python3 - "$CHANGED_APPS" "$RELEASE_TAG" "$BARBER_VERSION" "$BARBER_BUILD" "$CUSTOMER_VERSION" "$CUSTOMER_BUILD" "$OWNER_VERSION" "$OWNER_BUILD" "$BARBER_SHA" "$CUSTOMER_SHA" "$OWNER_SHA" <<'PY'
           import json, pathlib, sys
-          version, build, barber_url, barber_sha, customer_url, customer_sha, owner_version, owner_build, owner_url, owner_sha = sys.argv[1:]
-          manifests = {
-              "barber.json": {
-                  "enabled": True,
-                  "applicationId": "com.barberly.barberly_barber",
-                  "version": version,
-                  "buildNumber": int(build),
-                  "minimumSupportedBuildNumber": 0,
-                  "downloadUrl": barber_url,
-                  "sha256": barber_sha,
-                  "releaseNotes": f"BARBERLY للحلاق {version} (build {build}). تحسينات الواجهة وإصلاحات."
-              },
-              "customer.json": {
-                  "enabled": True,
-                  "applicationId": "com.barberly.barberly_customer",
-                  "version": version,
-                  "buildNumber": int(build),
-                  "minimumSupportedBuildNumber": 0,
-                  "downloadUrl": customer_url,
-                  "sha256": customer_sha,
-                  "releaseNotes": f"BARBERLY للزبون {version} (build {build}). تحسينات الواجهة وإصلاحات."
-              },
-              "owner.json": {
-                  "enabled": True,
-                  "applicationId": "com.barberly.barberly_owner",
-                  "version": owner_version,
-                  "buildNumber": int(owner_build),
-                  "minimumSupportedBuildNumber": 0,
-                  "downloadUrl": owner_url,
-                  "sha256": owner_sha,
-                  "releaseNotes": f"BARBERLY للمالك {owner_version} (build {owner_build}). تحديثات وتحسينات."
-              }
+          changed = set(json.loads(sys.argv[1]))
+          tag, barber_version, barber_build, customer_version, customer_build, owner_version, owner_build, barber_sha, customer_sha, owner_sha = sys.argv[2:]
+          details = {
+              "barber": ("barber.json", "com.barberly.barberly_barber", barber_version, int(barber_build), barber_sha, "BARBERLY للحلاق"),
+              "customer": ("customer.json", "com.barberly.barberly_customer", customer_version, int(customer_build), customer_sha, "BARBERLY للزبون"),
+              "owner": ("owner.json", "com.barberly.barberly_owner", owner_version, int(owner_build), owner_sha, "BARBERLY للمالك"),
           }
-          for filename, data in manifests.items():
-              pathlib.Path(filename).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          for app, (filename, package, version, build, sha, label) in details.items():
+              if app not in changed:
+                  continue
+              data = {
+                  "enabled": True,
+                  "applicationId": package,
+                  "version": version,
+                  "buildNumber": build,
+                  "minimumSupportedBuildNumber": 0,
+                  "downloadUrl": f"https://github.com/barberly-dev/BARBERLY-Updates/releases/download/{tag}/barberly-{app}.apk",
+                  "sha256": sha,
+                  "releaseNotes": f"{label} {version} (build {build}). إصلاحات وتحسينات.",
+              }
+              pathlib.Path(filename).write_text(
+                  json.dumps(data, ensure_ascii=False, indent=2) + "\\n",
+                  encoding="utf-8",
+              )
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add barber.json customer.json owner.json
           if ! git diff --cached --quiet; then
-            git commit -m "Publish BARBERLY $RELEASE_VERSION update manifests"
+            git commit -m "Publish BARBERLY app update manifests"
           fi
           git push origin HEAD:main
 
       - name: Upload APK copies as workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: barberly-android-${{ steps.release.outputs.version }}
+          name: barberly-android-${{ steps.release.outputs.tag }}
           path: release-output/*.apk
           if-no-files-found: error
           retention-days: 14
