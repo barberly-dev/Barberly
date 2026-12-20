@@ -76,7 +76,7 @@ class BarberlyRemoteContentService {
     final preferences = await SharedPreferences.getInstance();
     final cacheKey = 'barberly_remote_content_v1_$audience';
     final cached = preferences.getString(cacheKey);
-    final cachedContent = _decode(cached, audience);
+    final cachedContent = _decode(cached);
 
     try {
       final base = Uri.parse(_remoteContentUrl);
@@ -111,7 +111,7 @@ class BarberlyRemoteContentService {
     }
   }
 
-  BarberlyRemoteContent? _decode(String? value, String audience) {
+  BarberlyRemoteContent? _decode(String? value) {
     if (value == null || value.isEmpty) return null;
     try {
       final decoded = jsonDecode(value);
