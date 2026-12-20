@@ -1,9 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import 'notifications.dart';
+
 /// Persistent in-app inbox for platform announcements.
 /// Reading changes only the per-user receipt; the announcement is never removed.
-class BarberlyAnnouncementAction extends StatelessWidget {
+class BarberlyAnnouncementAction extends StatefulWidget {
   const BarberlyAnnouncementAction({
     super.key,
     required this.uid,
@@ -13,15 +15,79 @@ class BarberlyAnnouncementAction extends StatelessWidget {
   final String uid;
   final String audience;
 
+  @override
+  State<BarberlyAnnouncementAction> createState() =>
+      _BarberlyAnnouncementActionState();
+}
+
+class _BarberlyAnnouncementActionState
+    extends State<BarberlyAnnouncementAction> {
   Query<Map<String, dynamic>> get _announcements => FirebaseFirestore.instance
       .collection('platformAnnouncements')
-      .where('audience', whereIn: [audience, 'all']);
+      .where('audience', whereIn: [widget.audience, 'all']);
 
   CollectionReference<Map<String, dynamic>> get _reads => FirebaseFirestore
       .instance
       .collection('announcementInbox')
-      .doc(uid)
+      .doc(widget.uid)
       .collection('items');
+
+  @override
+  void initState() {
+    super.initState();
+    _registerNotificationHandler();
+  }
+
+  @override
+  void didUpdateWidget(covariant BarberlyAnnouncementAction oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uid != widget.uid ||
+        oldWidget.audience != widget.audience) {
+      _registerNotificationHandler();
+    }
+  }
+
+  void _registerNotificationHandler() {
+    BarberlyNotificationService.instance.onAnnouncementOpened =
+        _openFromNotification;
+  }
+
+  Future<void> _openFromNotification(
+    String announcementId,
+    String audience,
+  ) async {
+    if (!mounted || audience != widget.audience) return;
+    final announcement = await FirebaseFirestore.instance
+        .collection('platformAnnouncements')
+        .doc(announcementId)
+        .get();
+    final data = announcement.data();
+    if (!mounted || !announcement.exists || data?['active'] != true) return;
+
+    try {
+      await _reads.doc(announcementId).set({
+        'announcementId': announcementId,
+        'readAt': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {
+      // The detail remains readable even when the read receipt cannot sync.
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => BarberlyAnnouncementDetailPage(data: data!),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    final service = BarberlyNotificationService.instance;
+    if (service.onAnnouncementOpened == _openFromNotification) {
+      service.onAnnouncementOpened = null;
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -31,8 +97,10 @@ class BarberlyAnnouncementAction extends StatelessWidget {
         return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _reads.snapshots(),
           builder: (context, readsSnapshot) {
-            final readIds = readsSnapshot.data?.docs.map((doc) => doc.id).toSet()
-                ?? <String>{};
+            final readIds = readsSnapshot.data?.docs
+                    .map((doc) => doc.id)
+                    .toSet() ??
+                <String>{};
             final unreadCount = (announcementsSnapshot.data?.docs ?? [])
                 .where((doc) => doc.data()['active'] == true)
                 .where((doc) => !readIds.contains(doc.id))
@@ -45,8 +113,8 @@ class BarberlyAnnouncementAction extends StatelessWidget {
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => BarberlyAnnouncementCenterPage(
-                    uid: uid,
-                    audience: audience,
+                    uid: widget.uid,
+                    audience: widget.audience,
                   ),
                 ),
               ),
