@@ -31,17 +31,80 @@ class BarberlyNotificationService {
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
       _platformAnnouncementSubscription;
   String? _platformAnnouncementAudience;
+  final Map<int, Future<void> Function(String announcementId, String audience)>
+      _announcementHandlers = {};
+  int _nextAnnouncementHandlerId = 0;
+  String? _pendingAnnouncementPayload;
+  Future<void>? _initializing;
+
+  int registerAnnouncementOpenedHandler(
+    Future<void> Function(String announcementId, String audience) handler,
+  ) {
+    final id = ++_nextAnnouncementHandlerId;
+    _announcementHandlers[id] = handler;
+    final payload = _pendingAnnouncementPayload;
+    if (payload != null) {
+      _pendingAnnouncementPayload = null;
+      _dispatchAnnouncementPayload(payload);
+    }
+    return id;
+  }
+
+  void unregisterAnnouncementOpenedHandler(int id) {
+    _announcementHandlers.remove(id);
+  }
 
   Future<void> initialize() async {
     if (_initialized) return;
+    if (_initializing != null) {
+      await _initializing;
+      return;
+    }
+    final initialization = _initializePlugin();
+    _initializing = initialization;
+    try {
+      await initialization;
+    } finally {
+      _initializing = null;
+    }
+  }
+
+  Future<void> _initializePlugin() async {
     const settings = InitializationSettings(
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
     );
-    await _plugin.initialize(settings);
+    await _plugin.initialize(
+      settings,
+      onDidReceiveNotificationResponse: (response) {
+        _dispatchAnnouncementPayload(response.payload);
+      },
+    );
+
+    final launchDetails = await _plugin.getNotificationAppLaunchDetails();
+    if (launchDetails?.didNotificationLaunchApp == true) {
+      _dispatchAnnouncementPayload(
+        launchDetails?.notificationResponse?.payload,
+      );
+    }
+
     final android = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     await android?.requestNotificationsPermission();
     _initialized = true;
+  }
+
+  void _dispatchAnnouncementPayload(String? payload) {
+    if (payload == null || payload.isEmpty) return;
+    final parts = payload.split('|');
+    if (parts.length != 3 || parts.first != 'platform-announcement') return;
+    final handler = _announcementHandlers.isEmpty
+        ? null
+        : _announcementHandlers.values.last;
+    if (handler == null) {
+      _pendingAnnouncementPayload = payload;
+      return;
+    }
+    unawaited(handler(parts[1], parts[2]));
   }
 
   Future<void> watchBarberBookings(String shopId) async {
@@ -192,6 +255,7 @@ class BarberlyNotificationService {
           channelDescription: 'إعلانات وتنبيهات المنصة من الإدارة',
           importance: Importance.high,
           priority: Priority.high,
+          payload: 'platform-announcement|${change.doc.id}|$audience',
         ));
       }
     }, onError: (_) {
@@ -228,6 +292,7 @@ class BarberlyNotificationService {
     required Priority priority,
     AndroidNotificationSound? sound,
     Int64List? vibrationPattern,
+    String? payload,
   }) async {
     try {
       await initialize();
@@ -249,6 +314,7 @@ class BarberlyNotificationService {
             category: AndroidNotificationCategory.message,
           ),
         ),
+        payload: payload,
       );
     } catch (_) {
       // Notification permission or channel restrictions must never break

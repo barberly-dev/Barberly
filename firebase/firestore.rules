@@ -265,6 +265,34 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Each recipient stores a private read receipt without modifying the
+    // immutable platform announcement itself.
+    function announcementVisibleTo(uid, announcementId) {
+      let announcementRef = /databases/$(database)/documents/platformAnnouncements/$(announcementId);
+      let profileRef = profilePath(uid);
+      return exists(announcementRef)
+        && exists(profileRef)
+        && get(announcementRef).data.active == true
+        && (
+          get(announcementRef).data.audience == 'all'
+          || (get(announcementRef).data.audience == 'barbers'
+            && get(profileRef).data.role == 'barber')
+          || (get(announcementRef).data.audience == 'customers'
+            && get(profileRef).data.role == 'customer')
+        );
+    }
+
+    match /announcementInbox/{uid}/items/{announcementId} {
+      allow get, list: if self(uid);
+      allow create, update: if self(uid)
+        && platformUser()
+        && announcementVisibleTo(uid, announcementId)
+        && request.resource.data.keys().hasOnly(['announcementId', 'readAt'])
+        && request.resource.data.announcementId == announcementId
+        && request.resource.data.readAt == request.time;
+      allow delete: if false;
+    }
+
     // Version metadata is visible only to verified app users; clients cannot publish.
     match /appUpdates/{appId} {
       allow get: if signedIn() && appId in ['barber', 'customer'];

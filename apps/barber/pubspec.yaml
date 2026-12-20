@@ -1,7 +1,7 @@
 name: barberly_barber
 description: BARBERLY barber and shop management Android application.
 publish_to: 'none'
-version: 3.3.0+16
+version: 3.3.1+17
 
 environment:
   sdk: '>=3.6.0 <4.0.0'

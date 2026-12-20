@@ -1,0 +1,18 @@
+{
+  "barbers": {
+    "enabled": true,
+    "title": "خدمتك أكثر تنظيماً",
+    "body": "تابع الحجوزات والطابور والإعلانات من مكان واحد.",
+    "backgroundColor": "#171719",
+    "accentColor": "#FFB547",
+    "imageUrl": ""
+  },
+  "customers": {
+    "enabled": true,
+    "title": "دورك أصبح أسهل",
+    "body": "تابع حالة دورك واقرأ آخر إعلانات BARBERLY من داخل التطبيق.",
+    "backgroundColor": "#171719",
+    "accentColor": "#FFB547",
+    "imageUrl": ""
+  }
+}

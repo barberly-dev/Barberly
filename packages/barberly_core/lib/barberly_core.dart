@@ -12,7 +12,9 @@ import 'app_update.dart';
 import 'auth_identity.dart';
 import 'notifications.dart';
 import 'spark_backend.dart';
+import 'announcement_center.dart';
 import 'engagement_hub.dart';
+import 'remote_content.dart';
 
 bool _darkModeEnabled = true;
 Color get _ink => _darkModeEnabled
@@ -1722,6 +1724,7 @@ class _CustomerJoinPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('BARBERLY'), actions: [
+          BarberlyAnnouncementAction(uid: user.uid, audience: 'customers'),
           _openEngagementAction(context),
           _themeModeAction(),
           IconButton(
@@ -1942,6 +1945,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
         .doc(widget.user.uid);
     return Scaffold(
       appBar: AppBar(title: const Text('دوري'), actions: [
+        BarberlyAnnouncementAction(uid: widget.user.uid, audience: 'customers'),
         _openEngagementAction(context),
         _themeModeAction(),
         IconButton(
@@ -1979,6 +1983,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                 status: !subscriptionActive ? 'الاشتراك منتهٍ' : open ? 'مفتوح' : 'مغلق',
                 isOpen: open),
             const SizedBox(height: 12),
+            const BarberlyRemoteContentCard(audience: 'customers'),
             _ShopRatingSummary(shop: shop),
             const SizedBox(height: 8),
             _ShopReviewsList(shopId: widget.shopId, compact: true),
@@ -2241,6 +2246,7 @@ class _CreateShopPageState extends State<_CreateShopPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('إعداد المحل'), actions: [
+          BarberlyAnnouncementAction(uid: widget.user.uid, audience: 'barbers'),
           _themeModeAction(),
           IconButton(
               onPressed: () => FirebaseAuth.instance.signOut(),
@@ -2336,6 +2342,7 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
                       fontWeight: FontWeight.w500)),
             ]),
             actions: [
+              BarberlyAnnouncementAction(uid: widget.user.uid, audience: 'barbers'),
               _themeModeAction(),
               IconButton(
                   tooltip: 'تسجيل الخروج',
@@ -3261,6 +3268,7 @@ class _QueueTab extends StatelessWidget {
           ),
         ]),
       ),
+      const BarberlyRemoteContentCard(audience: 'barbers'),
       _WelcomeCard(
           title: 'لوحة التحكم',
           subtitle: !subscriptionActive
