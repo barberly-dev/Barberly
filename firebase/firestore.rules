@@ -234,6 +234,36 @@ service cloud.firestore {
         || (current == 'serving' && next == 'completed');
     }
 
+    // Platform-wide announcements are authored only by the verified owner.
+    // Readers can see only announcements addressed to their own app role.
+    match /platformAnnouncements/{announcementId} {
+      allow get, list: if isAdmin()
+        || (signedIn()
+          && exists(profilePath(request.auth.uid))
+          && (
+            resource.data.audience == 'all'
+            || (resource.data.audience == 'barbers'
+              && get(profilePath(request.auth.uid)).data.role == 'barber')
+            || (resource.data.audience == 'customers'
+              && get(profilePath(request.auth.uid)).data.role == 'customer')
+          ));
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'title', 'body', 'audience', 'active', 'createdAt', 'createdBy'
+        ])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 2
+        && request.resource.data.title.size() <= 90
+        && request.resource.data.body is string
+        && request.resource.data.body.size() >= 2
+        && request.resource.data.body.size() <= 500
+        && request.resource.data.audience in ['all', 'barbers', 'customers']
+        && request.resource.data.active == true
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if false;
+    }
+
     // Version metadata is visible only to verified app users; clients cannot publish.
     match /appUpdates/{appId} {
       allow get: if signedIn() && appId in ['barber', 'customer'];

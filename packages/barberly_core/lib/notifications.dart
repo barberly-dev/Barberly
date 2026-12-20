@@ -28,6 +28,9 @@ class BarberlyNotificationService {
       _barberQueueSubscription;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
       _customerReservationSubscription;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
+      _platformAnnouncementSubscription;
+  String? _platformAnnouncementAudience;
 
   Future<void> initialize() async {
     if (_initialized) return;
@@ -152,6 +155,54 @@ class BarberlyNotificationService {
         ));
       }
     });
+  }
+
+  Future<void> watchPlatformAnnouncements({required String audience}) async {
+    if (audience != 'barbers' && audience != 'customers') {
+      throw ArgumentError.value(audience, 'audience');
+    }
+    await initialize();
+    if (_platformAnnouncementAudience == audience &&
+        _platformAnnouncementSubscription != null) return;
+    await _platformAnnouncementSubscription?.cancel();
+    _platformAnnouncementAudience = audience;
+    var firstSnapshot = true;
+    final query = FirebaseFirestore.instance
+        .collection('platformAnnouncements')
+        .where('audience', whereIn: [audience, 'all'])
+        .limit(30);
+    _platformAnnouncementSubscription = query.snapshots().listen((snapshot) {
+      if (firstSnapshot) {
+        firstSnapshot = false;
+        return;
+      }
+      for (final change in snapshot.docChanges) {
+        if (change.type != DocumentChangeType.added) continue;
+        final data = change.doc.data();
+        if (data['active'] != true) continue;
+        final title = (data['title'] as String? ?? 'إعلان جديد من BARBERLY').trim();
+        final body = (data['body'] as String? ?? '').trim();
+        if (title.isEmpty || body.isEmpty) continue;
+        unawaited(_show(
+          id: _notificationId(),
+          title: title,
+          body: body,
+          channelId: 'barberly_platform_news',
+          channelName: 'إعلانات BARBERLY',
+          channelDescription: 'إعلانات وتنبيهات المنصة من الإدارة',
+          importance: Importance.high,
+          priority: Priority.high,
+        ));
+      }
+    }, onError: (_) {
+      // Announcement delivery must never interrupt booking or queue flows.
+    });
+  }
+
+  Future<void> stopPlatformAnnouncementWatch() async {
+    await _platformAnnouncementSubscription?.cancel();
+    _platformAnnouncementSubscription = null;
+    _platformAnnouncementAudience = null;
   }
 
   Future<void> stopCustomerReservationWatch() async {

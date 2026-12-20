@@ -33,6 +33,22 @@ void main() {
     expect(manifest.isMandatoryFor(2), isFalse);
   });
 
+  test('accepts owner update metadata with the native owner package ID', () {
+    final manifest = BarberlyUpdateManifest.fromMap('owner', {
+      'applicationId': 'com.barberly.barberly_owner',
+      'version': '2.5.0',
+      'buildNumber': 16,
+      'minimumSupportedBuildNumber': 0,
+      'downloadUrl': 'https://downloads.example.com/barberly-owner.apk',
+      'sha256': List.filled(64, 'b').join(),
+      'releaseNotes': 'تحسينات تطبيق المالك.',
+    });
+    expect(manifest.appId, 'owner');
+    expect(manifest.applicationId, 'com.barberly.barberly_owner');
+    expect(manifest.version, '2.5.0');
+    expect(manifest.buildNumber, 16);
+  });
+
   test('rejects non-HTTPS update URLs', () {
     expect(
       () => BarberlyUpdateManifest.fromMap('barber', {
