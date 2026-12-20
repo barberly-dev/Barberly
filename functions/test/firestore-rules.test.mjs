@@ -164,6 +164,62 @@ test('platform owner can publish announcements and recipients are role-scoped', 
   await assertFails(getDoc(doc(signedIn('customer-recipient'), 'platformAnnouncements/notice-1')));
 });
 
+test('announcement read receipts persist per recipient and obey announcement audience rules', async () => {
+  const barberId = 'announcement-barber-reader';
+  const customerId = 'announcement-customer-reader';
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `profiles/${barberId}`), {
+      uid: barberId, role: 'barber',
+    });
+    await setDoc(doc(admin, `profiles/${customerId}`), {
+      uid: customerId, role: 'customer',
+    });
+    await setDoc(doc(admin, 'platformAnnouncements/barbers-only'), {
+      title: 'Barber notice', body: 'For barbers only.',
+      audience: 'barbers', active: true,
+    });
+    await setDoc(doc(admin, 'platformAnnouncements/everyone'), {
+      title: 'All notice', body: 'For everyone.',
+      audience: 'all', active: true,
+    });
+  });
+
+  const barber = signedIn(barberId);
+  const customer = signedIn(customerId);
+  const barberReceipt = doc(
+    barber,
+    `announcementInbox/${barberId}/items/barbers-only`,
+  );
+  const customerReceipt = doc(
+    customer,
+    `announcementInbox/${customerId}/items/everyone`,
+  );
+
+  await assertSucceeds(setDoc(barberReceipt, {
+    announcementId: 'barbers-only',
+    readAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(barberReceipt));
+  await assertSucceeds(setDoc(customerReceipt, {
+    announcementId: 'everyone',
+    readAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(
+    doc(customer, `announcementInbox/${customerId}/items/barbers-only`),
+    { announcementId: 'barbers-only', readAt: serverTimestamp() },
+  ));
+  await assertFails(getDoc(doc(
+    customer,
+    `announcementInbox/${barberId}/items/barbers-only`,
+  )));
+  await assertFails(updateDoc(barberReceipt, {
+    unexpectedField: 'not allowed',
+    readAt: serverTimestamp(),
+  }));
+  await assertFails(deleteDoc(barberReceipt));
+});
+
 test('customers cannot publish platform announcements and anonymous users cannot read them', async () => {
   const customer = signedIn('customer-recipient');
   await assertFails(setDoc(doc(customer, 'platformAnnouncements/forged'), {
