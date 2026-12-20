@@ -38,8 +38,8 @@ void main() {
 
     test('bounds remote text lengths', () {
       final content = BarberlyRemoteContent.fromMap({
-        'title': 'x' * 120,
-        'body': 'y' * 400,
+        'title': List.filled(120, 'x').join(),
+        'body': List.filled(400, 'y').join(),
       });
 
       expect(content.title.length, 90);
