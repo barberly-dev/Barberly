@@ -51,8 +51,13 @@ jobs:
           import json, pathlib, sys
           changed = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
           apps = set()
+          unclassified = []
           for path in changed:
-              if path.startswith(".github/scripts/") and not pathlib.PurePosixPath(path).name.startswith("test_"):
+              if path.startswith(".github/scripts/") and pathlib.PurePosixPath(path).name.startswith("test_"):
+                  continue
+              elif path in ("remote-content.json",) or path.startswith("docs/"):
+                  continue
+              elif path.startswith(".github/scripts/"):
                   apps.update(("barber", "customer", "owner"))
               elif path in (
                   "packages/barberly_core/pubspec.yaml",
@@ -67,8 +72,12 @@ jobs:
                   apps.add("owner")
               elif path.startswith("packages/barberly_core/lib/"):
                   apps.update(("barber", "customer"))
-          if not apps:
+              else:
+                  unclassified.append(path)
+          if unclassified:
               apps.update(("barber", "customer", "owner"))
+          # A docs/remote-content/test-only change intentionally yields an
+          # empty matrix. Both build and publish jobs are then skipped.
           ordered = [app for app in ("barber", "customer", "owner") if app in apps]
           with open(sys.argv[2], "a", encoding="utf-8") as output:
               output.write("apps=" + json.dumps(ordered) + "\n")
