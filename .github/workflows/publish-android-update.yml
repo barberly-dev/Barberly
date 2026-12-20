@@ -434,7 +434,6 @@ jobs:
           for app, (version, build) in versions.items():
               values[f"{app}_version"] = version
               values[f"{app}_build"] = str(build)
-          }
           for key, value in values.items():
               with output.open("a", encoding="utf-8") as handle:
                   handle.write(f"{key}={value}\n")
