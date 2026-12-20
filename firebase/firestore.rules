@@ -235,6 +235,7 @@ service cloud.firestore {
     }
 
     // Platform-wide announcements are authored only by the verified owner.
+    // Production rollout marker: announcement audience isolation was emulator-tested.
     // Readers can see only announcements addressed to their own app role.
     match /platformAnnouncements/{announcementId} {
       allow get, list: if isAdmin()
