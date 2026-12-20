@@ -31,20 +31,27 @@ class BarberlyNotificationService {
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
       _platformAnnouncementSubscription;
   String? _platformAnnouncementAudience;
-  Future<void> Function(String announcementId, String audience)?
-      onAnnouncementOpened;
+  final Map<int, Future<void> Function(String announcementId, String audience)>
+      _announcementHandlers = {};
+  int _nextAnnouncementHandlerId = 0;
   String? _pendingAnnouncementPayload;
   Future<void>? _initializing;
 
-  void setAnnouncementOpenedHandler(
-    Future<void> Function(String announcementId, String audience)? handler,
+  int registerAnnouncementOpenedHandler(
+    Future<void> Function(String announcementId, String audience) handler,
   ) {
-    onAnnouncementOpened = handler;
+    final id = ++_nextAnnouncementHandlerId;
+    _announcementHandlers[id] = handler;
     final payload = _pendingAnnouncementPayload;
-    if (handler != null && payload != null) {
+    if (payload != null) {
       _pendingAnnouncementPayload = null;
       _dispatchAnnouncementPayload(payload);
     }
+    return id;
+  }
+
+  void unregisterAnnouncementOpenedHandler(int id) {
+    _announcementHandlers.remove(id);
   }
 
   Future<void> initialize() async {
@@ -90,7 +97,9 @@ class BarberlyNotificationService {
     if (payload == null || payload.isEmpty) return;
     final parts = payload.split('|');
     if (parts.length != 3 || parts.first != 'platform-announcement') return;
-    final handler = onAnnouncementOpened;
+    final handler = _announcementHandlers.isEmpty
+        ? null
+        : _announcementHandlers.values.last;
     if (handler == null) {
       _pendingAnnouncementPayload = payload;
       return;
