@@ -501,7 +501,7 @@ jobs:
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add barber.json customer.json
+          git add barber.json customer.json owner.json
           if ! git diff --cached --quiet; then
             git commit -m "Publish BARBERLY $RELEASE_VERSION update manifests"
           fi
