@@ -48,8 +48,9 @@ class _BarberlyAnnouncementActionState
   }
 
   void _registerNotificationHandler() {
-    BarberlyNotificationService.instance.onAnnouncementOpened =
-        _openFromNotification;
+    BarberlyNotificationService.instance.setAnnouncementOpenedHandler(
+      _openFromNotification,
+    );
   }
 
   Future<void> _openFromNotification(
@@ -83,7 +84,7 @@ class _BarberlyAnnouncementActionState
   @override
   void dispose() {
     final service = BarberlyNotificationService.instance;
-    service.onAnnouncementOpened = null;
+    service.setAnnouncementOpenedHandler(null);
     super.dispose();
   }
 
