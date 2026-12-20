@@ -15,6 +15,8 @@ const Map<String, String> _publicManifestUrls = {
       'https://raw.githubusercontent.com/barberly-dev/BARBERLY-Updates/main/barber.json',
   'customer':
       'https://raw.githubusercontent.com/barberly-dev/BARBERLY-Updates/main/customer.json',
+  'owner':
+      'https://raw.githubusercontent.com/barberly-dev/BARBERLY-Updates/main/owner.json',
 };
 
 /// Compares numeric semantic versions such as 1.4.2 and 1.10.0.
@@ -76,7 +78,7 @@ class BarberlyUpdateManifest {
     final notes =
         data['releaseNotes'] as String? ?? 'تحسينات عامة وإصلاحات للأخطاء.';
 
-    if (appId != 'barber' && appId != 'customer') {
+    if (appId != 'barber' && appId != 'customer' && appId != 'owner') {
       throw const FormatException('Unknown BARBERLY application.');
     }
     if (applicationId == null ||
@@ -397,7 +399,7 @@ class _BarberlyUpdateCardState extends State<BarberlyUpdateCard> {
     final mandatory =
         update?.isMandatoryFor(_check?.currentBuildNumber ?? 0) ?? false;
     final appLabel =
-        widget.appId == 'barber' ? 'تطبيق الحلاق' : 'تطبيق الزبون';
+        widget.appId == 'barber' ? 'تطبيق الحلاق' : widget.appId == 'owner' ? 'تطبيق المالك' : 'تطبيق الزبون';
 
     return Card(
       clipBehavior: Clip.antiAlias,

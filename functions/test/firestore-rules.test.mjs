@@ -140,6 +140,39 @@ test('shop documents are readable only by current members', async () => {
 });
 
 
+
+test('platform owner can publish announcements and recipients are role-scoped', async () => {
+  const owner = await platformOwner();
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'profiles/barber-recipient'), {
+      uid: 'barber-recipient', role: 'barber',
+    });
+    await setDoc(doc(context.firestore(), 'profiles/customer-recipient'), {
+      uid: 'customer-recipient', role: 'customer',
+    });
+  });
+  const announcement = doc(owner, 'platformAnnouncements/notice-1');
+  await assertSucceeds(setDoc(announcement, {
+    title: 'تحديث جديد',
+    body: 'تم نشر تحسينات جديدة في BARBERLY.',
+    audience: 'barbers',
+    active: true,
+    createdAt: serverTimestamp(),
+    createdBy: 'platform-owner',
+  }));
+  await assertSucceeds(getDoc(doc(signedIn('barber-recipient'), 'platformAnnouncements/notice-1')));
+  await assertFails(getDoc(doc(signedIn('customer-recipient'), 'platformAnnouncements/notice-1')));
+});
+
+test('customers cannot publish platform announcements and anonymous users cannot read them', async () => {
+  const customer = signedIn('customer-recipient');
+  await assertFails(setDoc(doc(customer, 'platformAnnouncements/forged'), {
+    title: 'إعلان مزيف', body: 'محتوى', audience: 'all',
+    active: true, createdAt: serverTimestamp(), createdBy: 'customer-recipient',
+  }));
+  await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), 'platformAnnouncements/notice-1')));
+});
+
 test('platform owner can archive and restore a shop without deleting its history', async () => {
   const owner = await platformOwner();
   const shopRef = doc(owner, 'shops/shop-a');

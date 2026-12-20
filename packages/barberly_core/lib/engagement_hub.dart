@@ -148,6 +148,8 @@ class _BarberlyEngagementHubState extends State<BarberlyEngagementHub> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                 children: [
                   _hero(context),
+                  const SizedBox(height: 14),
+                  _dailySpotlight(context),
                   const SizedBox(height: 22),
                   _sectionTitle(context, 'اختَر القَصّة التي تشبهك', 'إلهام جديد قبل زيارتك القادمة'),
                   const SizedBox(height: 12),
@@ -189,6 +191,54 @@ class _BarberlyEngagementHubState extends State<BarberlyEngagementHub> {
                 ],
               ),
       ),
+    );
+  }
+
+  Widget _dailySpotlight(BuildContext context) {
+    final day = DateTime.now().difference(DateTime(2025, 1, 1)).inDays;
+    final style = _styles[day.abs() % _styles.length];
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [Color(0xFF31251B), Color(0xFF151517)],
+        ),
+        border: Border.all(color: const Color(0xFFFFB547).withValues(alpha: .5)),
+      ),
+      child: Row(children: [
+        SizedBox(
+          width: 92,
+          height: 92,
+          child: CustomPaint(painter: _HaircutArtwork(styleId: style.id)),
+        ),
+        const SizedBox(width: 14),
+        Expanded(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('اختيار اليوم',
+              style: TextStyle(color:Color(0xFFFFC66D),fontWeight:FontWeight.w900,fontSize:11)),
+            const SizedBox(height:5),
+            Text(style.name,
+              style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w900,fontSize:17)),
+            const SizedBox(height:4),
+            Text(style.description,
+              style:const TextStyle(color:Color(0xFFD4C9B8),fontSize:11,height:1.4)),
+            const SizedBox(height:9),
+            Align(
+              alignment:AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed:()=>setState(()=>_category=style.category),
+                icon:const Icon(Icons.auto_awesome_rounded,size:16),
+                label:const Text('اكتشف القصّة'),
+                style:TextButton.styleFrom(foregroundColor:const Color(0xFFFFC66D),padding:EdgeInsets.zero),
+              ),
+            ),
+          ],
+        )),
+      ]),
     );
   }
 

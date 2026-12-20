@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:barberly_core/app_update.dart';
 
 const projectId = 'barberly-1f089';
 const forest = Color(0xFF173D35);
@@ -396,8 +397,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       final snap=await tx.get(ref), q=await tx.get(queue);
       if(!snap.exists)throw Exception('المحل غير موجود.');
       if(archive&&((q.data()?['activeCount'] as num?)?.toInt()??0)>0)throw Exception('لا يمكن حذف المحل لوجود حجوزات نشطة. أنهِ الطابور أولاً.');
-      final before=snap.data()??{}, status=archive?'deleted':'active';
-      tx.update(ref,{'platformStatus':status,'status':'closed','updatedAt':FieldValue.serverTimestamp(),'updatedBy':actor});
+      final before=snap.data()??{}, status=archive?'deleted':'active';      tx.update(ref,{'platformStatus':status,'status':'closed','updatedAt':FieldValue.serverTimestamp(),'updatedBy':actor});
       final log=db.collection('adminAuditLogs').doc();
       tx.set(log,{'action':archive?'shop.archive':'shop.restore','targetType':'shop','targetId':id,'actorUid':actor,'createdAt':FieldValue.serverTimestamp(),
         'before':{'platformStatus':before['platformStatus']??'active','status':before['status']??'closed'},'after':{'platformStatus':status,'status':'closed'}});
@@ -796,8 +796,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         ),
         child: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
+          children: [            Text(
               'مرحباً بك في BARBERLY',
               style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900),
             ),
@@ -1019,28 +1018,116 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         icon:Icons.star),
     ]);
   }
-  Widget updatesPage()=>FutureBuilder<List<DocumentSnapshot<Map<String,dynamic>>>>(
-    future:Future.wait([
-      FirebaseFirestore.instance.collection('appUpdates').doc('barber').get(),
-      FirebaseFirestore.instance.collection('appUpdates').doc('customer').get(),
-    ]),
-    builder:(ctx,s){
-      if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
-      if(s.hasError)return Center(child:Text('تعذر قراءة بيانات التحديثات: ${s.error}'));
-      final docs=s.data??[];
-      return ListView(padding:const EdgeInsets.all(12),children:[
-        const Text('إصدارات تطبيقات BARBERLY',style:TextStyle(fontWeight:FontWeight.w900,fontSize:18)),
-        const SizedBox(height:12),
-        for(var i=0;i<docs.length;i++)RecordCard(
-          title:i==0?'تطبيق الحلاق':'تطبيق الزبون',
-          sub:'الإصدار: ${docs[i].data()?['latestVersion']??docs[i].data()?['version']??'غير منشور'}\nرقم البناء: ${docs[i].data()?['buildNumber']??'—'}',
-          status:docs[i].exists?'بيانات متاحة':'لا توجد بيانات تحديث',
-          icon:Icons.system_update,
+  Future<void> _composeAnnouncement() async {
+    final titleController = TextEditingController();
+    final bodyController = TextEditingController();
+    var audience = 'all';
+    var sending = false;
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('إرسال إعلان إلى التطبيقات'),
+          content: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: titleController, maxLength: 90,
+                decoration: const InputDecoration(labelText: 'عنوان الإشعار')),
+              const SizedBox(height: 8),
+              TextField(controller: bodyController, maxLength: 500, minLines: 3, maxLines: 5,
+                decoration: const InputDecoration(labelText: 'نص الإشعار')),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: audience,
+                decoration: const InputDecoration(labelText: 'الفئة المستهدفة'),
+                items: const [
+                  DropdownMenuItem(value:'all',child:Text('الحلاقون والزبائن')),
+                  DropdownMenuItem(value:'barbers',child:Text('الحلاقون فقط')),
+                  DropdownMenuItem(value:'customers',child:Text('الزبائن فقط')),
+                ],
+                onChanged: sending ? null : (value) {
+                  if(value!=null) setDialogState(()=>audience=value);
+                },
+              ),
+            ],
+          )),
+          actions: [
+            TextButton(onPressed:sending?null:()=>Navigator.pop(dialogContext,false),child:const Text('إلغاء')),
+            FilledButton.icon(
+              onPressed:sending?null:() async {
+                final title=titleController.text.trim();
+                final body=bodyController.text.trim();
+                if(title.length<2||body.length<2) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('أدخل عنواناً ونصاً صالحين.')));
+                  return;
+                }
+                setDialogState(()=>sending=true);
+                try {
+                  final uid=FirebaseAuth.instance.currentUser?.uid;
+                  if(uid==null) throw StateError('انتهت جلسة المالك.');
+                  await FirebaseFirestore.instance.collection('platformAnnouncements').add({
+                    'title':title,'body':body,'audience':audience,'active':true,
+                    'createdAt':FieldValue.serverTimestamp(),'createdBy':uid,
+                  });
+                  if(dialogContext.mounted) Navigator.pop(dialogContext,true);
+                } catch(error) {
+                  setDialogState(()=>sending=false);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('تعذر إرسال الإعلان: ${prettyError(error)}')),
+                    );
+                  }
+                }
+              },
+              icon:sending?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send_rounded),
+              label:Text(sending?'جارٍ الإرسال...':'إرسال'),
+            ),
+          ],
         ),
-        const SizedBox(height:12),
-        const Text('هذه الشاشة للقراءة فقط؛ نشر تحديث جديد يبقى عبر مسار الإصدار المعتمد.',style:TextStyle(color:Colors.blueGrey)),
-      ]);
-    },
+      ),
+    );
+    titleController.dispose();
+    bodyController.dispose();
+    if(sent==true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم نشر الإعلان. سيظهر للمستخدمين عند اتصال تطبيقاتهم.')));
+    }
+  }
+
+  Widget updatesPage()=>ListView(
+    padding:const EdgeInsets.all(12),
+    children:[
+      const Text('مركز تحديثات BARBERLY',style:TextStyle(fontWeight:FontWeight.w900,fontSize:19)),
+      const SizedBox(height:6),
+      const Text('تحقق من الإصدارات وحمّل التحديثات الآمنة من داخل التطبيق.',style:TextStyle(color:Colors.blueGrey)),
+      const SizedBox(height:14),
+      const BarberlyUpdateCard(appId:'owner'),
+      const SizedBox(height:12),
+      FilledButton.icon(onPressed:_composeAnnouncement,icon:const Icon(Icons.campaign_rounded),label:const Text('إرسال إشعار للحلاقين أو الزبائن')),
+      const SizedBox(height:14),
+      const Text('حالة إصدارات التطبيقات الأخرى',style:TextStyle(fontWeight:FontWeight.w900,fontSize:16)),
+      const SizedBox(height:8),
+      FutureBuilder<List<DocumentSnapshot<Map<String,dynamic>>>>(
+        future:Future.wait([
+          FirebaseFirestore.instance.collection('appUpdates').doc('barber').get(),
+          FirebaseFirestore.instance.collection('appUpdates').doc('customer').get(),
+        ]),
+        builder:(ctx,s){
+          if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+          if(s.hasError)return Text('تعذر قراءة بيانات الإصدارات: ${s.error}');
+          final docs=s.data??[];
+          return Column(children:[
+            for(var i=0;i<docs.length;i++)RecordCard(
+              title:i==0?'تطبيق الحلاق':'تطبيق الزبون',
+              sub:'الإصدار: ${docs[i].data()?['latestVersion']??docs[i].data()?['version']??'غير منشور'}\\nرقم البناء: ${docs[i].data()?['buildNumber']??'—'}',
+              status:docs[i].exists?'بيانات متاحة':'لا توجد بيانات تحديث',
+              icon:Icons.system_update,
+            ),
+          ]);
+        },
+      ),
+      const SizedBox(height:12),
+      const Text('سيطلب Android تأكيد التثبيت. أما الإعلانات فتصل فور اتصال التطبيق ومزامنته؛ الإرسال الفوري في الخلفية يتطلب خدمة دفع آمنة.',style:TextStyle(color:Colors.blueGrey)),
+    ],
   );
 
   Widget systemPage()=>ListView(padding:const EdgeInsets.all(12),children:[

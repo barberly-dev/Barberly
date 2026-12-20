@@ -13,6 +13,8 @@ dependencies:
   firebase_auth: ^6.7.0
   cloud_firestore: ^6.10.0
   shared_preferences: ^2.5.4
+  barberly_core:
+    path: ../../packages/barberly_core
 
 dev_dependencies:
   flutter_test:

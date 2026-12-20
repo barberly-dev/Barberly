@@ -195,8 +195,8 @@ jobs:
           python3 "../../.github/scripts/enable_android_desugaring.py" android/app
           if [[ "$APP" != "owner" ]]; then
             python3 "../../.github/scripts/generate-notification-sound.py" android/app/src/main/res/raw/barber_call.wav
-            python3 "../../.github/scripts/configure_apk_installer.py" android/app/src/main/AndroidManifest.xml
           fi
+          python3 "../../.github/scripts/configure_apk_installer.py" android/app/src/main/AndroidManifest.xml
           printf '\norg.gradle.daemon=false\norg.gradle.parallel=false\norg.gradle.workers.max=2\n' >> android/gradle.properties
 
       - name: Configure stable Android signing
@@ -353,9 +353,15 @@ jobs:
           VERSION="${VERSION_LINE%%+*}"
           BUILD="${VERSION_LINE##*+}"
           OWNER_VERSION="${OWNER_LINE%%+*}"
+          OWNER_BUILD="${OWNER_LINE##*+}"
+          if [[ ! "$OWNER_BUILD" =~ ^[0-9]+$ ]]; then
+            echo "::error::Owner version must use x.y.z+build format."
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
           echo "owner_version=$OWNER_VERSION" >> "$GITHUB_OUTPUT"
+          echo "owner_build=$OWNER_BUILD" >> "$GITHUB_OUTPUT"
           echo "tag=V$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Download all isolated APK artifacts
@@ -446,14 +452,18 @@ jobs:
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           BARBER_SHA: ${{ steps.checksums.outputs.barber }}
           CUSTOMER_SHA: ${{ steps.checksums.outputs.customer }}
+          OWNER_SHA: ${{ steps.checksums.outputs.owner }}
+          OWNER_VERSION: ${{ steps.release.outputs.owner_version }}
+          OWNER_BUILD: ${{ steps.release.outputs.owner_build }}
         working-directory: updates
         run: |
           set -euo pipefail
           BARBER_URL="https://github.com/barberly-dev/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-barber.apk"
           CUSTOMER_URL="https://github.com/barberly-dev/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-customer.apk"
-          python3 - "$RELEASE_VERSION" "$RELEASE_BUILD" "$BARBER_URL" "$BARBER_SHA" "$CUSTOMER_URL" "$CUSTOMER_SHA" <<'PY'
+          OWNER_URL="https://github.com/barberly-dev/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-owner.apk"
+          python3 - "$RELEASE_VERSION" "$RELEASE_BUILD" "$BARBER_URL" "$BARBER_SHA" "$CUSTOMER_URL" "$CUSTOMER_SHA" "$OWNER_VERSION" "$OWNER_BUILD" "$OWNER_URL" "$OWNER_SHA" <<'PY'
           import json, pathlib, sys
-          version, build, barber_url, barber_sha, customer_url, customer_sha = sys.argv[1:]
+          version, build, barber_url, barber_sha, customer_url, customer_sha, owner_version, owner_build, owner_url, owner_sha = sys.argv[1:]
           manifests = {
               "barber.json": {
                   "enabled": True,
@@ -474,6 +484,16 @@ jobs:
                   "downloadUrl": customer_url,
                   "sha256": customer_sha,
                   "releaseNotes": f"BARBERLY للزبون {version} (build {build}). تحسينات الواجهة وإصلاحات."
+              },
+              "owner.json": {
+                  "enabled": True,
+                  "applicationId": "com.barberly.barberly_owner",
+                  "version": owner_version,
+                  "buildNumber": int(owner_build),
+                  "minimumSupportedBuildNumber": 0,
+                  "downloadUrl": owner_url,
+                  "sha256": owner_sha,
+                  "releaseNotes": f"BARBERLY للمالك {owner_version} (build {owner_build}). تحديثات وتحسينات."
               }
           }
           for filename, data in manifests.items():

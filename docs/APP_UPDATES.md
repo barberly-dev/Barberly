@@ -6,11 +6,13 @@ The in-app updater reads the public manifests from [barberly-dev/BARBERLY-Update
 
 - Barber: `https://raw.githubusercontent.com/barberly-dev/BARBERLY-Updates/main/barber.json`
 - Customer: `https://raw.githubusercontent.com/barberly-dev/BARBERLY-Updates/main/customer.json`
+- Owner: `https://raw.githubusercontent.com/barberly-dev/BARBERLY-Updates/main/owner.json`
 
-The manifests currently advertise BARBERLY **2.0.1 (build 10)**:
+The update channel contains one independently versioned manifest for each Android app. Barber and customer share a version; the native owner app has its own version.
 
 - Barber package: `com.barberly.barberly_barber`
 - Customer package: `com.barberly.barberly_customer`
+- Owner package: `com.barberly.barberly_owner`
 
 ## Client verification
 
@@ -33,3 +35,23 @@ The signed 2.0.1 APKs were published in [release V2.0.1](https://github.com/barb
 The Android build/release workflow in `barberly-dev/BARBERLY` is currently paused by an explicit job-level guard. The existing 2.0.1 release and manifests remain published and enabled. Do not remove the guard, change the public manifests, or publish another tag/APK without separate production authorization.
 
 For the next release, update both app version/build numbers together, build one universal APK per app, verify the established signing certificate and package IDs, compare checksums, publish the exact binaries, and only then update both manifests.
+
+
+## Owner app updates
+
+The native owner app uses the same verified in-app update card and the independent
+`owner.json` manifest. The release workflow publishes that manifest only after
+all three signed APKs have passed package identity, signing-certificate, and
+SHA-256 checks. Android still requires the user to confirm installation; silent
+installation is not available to ordinary consumer-installed apps.
+
+## Platform announcements and notification delivery
+
+The owner app can publish role-targeted announcements (all users, barbers, or
+customers) to the `platformAnnouncements` collection. Firestore rules restrict
+publishing to the verified platform owner and reading to the intended audience.
+Barber and customer apps display a local notification when a new announcement
+arrives while their app process is active and connected. This client-only
+announcement path does not guarantee delivery while an app is force-stopped or
+offline. Reliable background push delivery requires a trusted server sender;
+service-account credentials must never be embedded in an APK.

@@ -1866,6 +1866,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
   void initState() {
     super.initState();
     unawaited(BarberlyNotificationService.instance.initialize());
+    unawaited(BarberlyNotificationService.instance.watchPlatformAnnouncements(audience: 'customers'));
     final activeRef = FirebaseFirestore.instance
         .collection('activeReservations')
         .doc(widget.user.uid);
@@ -1888,8 +1889,8 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
   @override
   void dispose() {
     _activeReservationSubscription?.cancel();
-    unawaited(
-        BarberlyNotificationService.instance.stopCustomerReservationWatch());
+    unawaited(BarberlyNotificationService.instance.stopCustomerReservationWatch());
+    unawaited(BarberlyNotificationService.instance.stopPlatformAnnouncementWatch());
     super.dispose();
   }
   Future<void> _reserve() async {
@@ -2303,13 +2304,14 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
   @override
   void initState() {
     super.initState();
-    unawaited(
-        BarberlyNotificationService.instance.watchBarberBookings(widget.shopId));
+    unawaited(BarberlyNotificationService.instance.watchBarberBookings(widget.shopId));
+    unawaited(BarberlyNotificationService.instance.watchPlatformAnnouncements(audience: 'barbers'));
   }
 
   @override
   void dispose() {
     unawaited(BarberlyNotificationService.instance.stopBarberWatch());
+    unawaited(BarberlyNotificationService.instance.stopPlatformAnnouncementWatch());
     super.dispose();
   }
   @override
@@ -3222,6 +3224,43 @@ class _QueueTab extends StatelessWidget {
         .where('status', whereIn: activeReservationStatuses)
         ;
     return ListView(padding: const EdgeInsets.all(18), children: [
+      Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: const LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: [Color(0xFF352719), Color(0xFF171719), Color(0xFF0B0B0D)],
+          ),
+          border: Border.all(color: const Color(0xFFFFB547).withValues(alpha: .45)),
+        ),
+        child: Row(children: [
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('BARBERLY • PRO WORKSPACE',
+                style: TextStyle(color: Color(0xFFFFC66D),fontSize:10,fontWeight:FontWeight.w900,letterSpacing:1.1)),
+              const SizedBox(height:6),
+              Text(shop['name'] as String? ?? 'مساحة الحلاق',
+                maxLines:1,overflow:TextOverflow.ellipsis,
+                style: const TextStyle(color:Colors.white,fontSize:18,fontWeight:FontWeight.w900)),
+              const SizedBox(height:4),
+              const Text('كل أدوارك مرتّبة في مكان واحد',
+                style:TextStyle(color:Color(0xFFD4C9B8),fontSize:11)),
+            ],
+          )),
+          const SizedBox(width:12),
+          Container(
+            width:52,height:52,
+            decoration:BoxDecoration(shape:BoxShape.circle,
+              color:const Color(0xFFFFB547).withValues(alpha:.13),
+              border:Border.all(color:const Color(0xFFFFB547).withValues(alpha:.65))),
+            child:const Icon(Icons.content_cut_rounded,color:Color(0xFFFFC66D),size:27),
+          ),
+        ]),
+      ),
       _WelcomeCard(
           title: 'لوحة التحكم',
           subtitle: !subscriptionActive
