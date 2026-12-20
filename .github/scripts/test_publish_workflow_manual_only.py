@@ -29,12 +29,28 @@ class PublishWorkflowSafetyTests(unittest.TestCase):
         )[0]
         self.assertRegex(push, r"(?m)^    branches: \[main\]$")
         for path in (
-            "apps/barber/pubspec.yaml",
-            "apps/customer/pubspec.yaml",
-            "packages/barberly_core/lib/**",
+            "apps/barber/**",
+            "apps/customer/**",
+            "apps/owner/**",
+            "packages/barberly_core/**",
+            ".github/scripts/**",
             ".github/workflows/publish-android-update.yml",
         ):
             self.assertIn(f"      - '{path}'", push)
+
+    def test_release_detects_affected_apps_and_reuses_unchanged_apks(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("  detect-changes:", source)
+        self.assertIn("fromJSON(needs.detect-changes.outputs.apps)", source)
+        self.assertIn("Reuse verified APKs for unchanged applications", source)
+        self.assertIn("latest verified release", source)
+        self.assertIn('"changed_apps": json.dumps(sorted(changed))', source)
+
+    def test_only_changed_application_manifests_are_advanced(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("if app not in changed:", source)
+        self.assertIn("pathlib.Path(filename).write_text(", source)
+        self.assertIn("git add barber.json customer.json owner.json", source)
 
 
 if __name__ == "__main__":
