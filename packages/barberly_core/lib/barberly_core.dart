@@ -12,6 +12,7 @@ import 'app_update.dart';
 import 'auth_identity.dart';
 import 'notifications.dart';
 import 'spark_backend.dart';
+import 'announcement_center.dart';
 import 'engagement_hub.dart';
 
 bool _darkModeEnabled = true;
@@ -1722,6 +1723,7 @@ class _CustomerJoinPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('BARBERLY'), actions: [
+          BarberlyAnnouncementAction(uid: user.uid, audience: 'customers'),
           _openEngagementAction(context),
           _themeModeAction(),
           IconButton(
@@ -1942,6 +1944,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
         .doc(widget.user.uid);
     return Scaffold(
       appBar: AppBar(title: const Text('دوري'), actions: [
+        BarberlyAnnouncementAction(uid: widget.user.uid, audience: 'customers'),
         _openEngagementAction(context),
         _themeModeAction(),
         IconButton(
@@ -2241,6 +2244,7 @@ class _CreateShopPageState extends State<_CreateShopPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('إعداد المحل'), actions: [
+          BarberlyAnnouncementAction(uid: widget.user.uid, audience: 'barbers'),
           _themeModeAction(),
           IconButton(
               onPressed: () => FirebaseAuth.instance.signOut(),
@@ -2336,6 +2340,7 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
                       fontWeight: FontWeight.w500)),
             ]),
             actions: [
+              BarberlyAnnouncementAction(uid: widget.user.uid, audience: 'barbers'),
               _themeModeAction(),
               IconButton(
                   tooltip: 'تسجيل الخروج',
