@@ -397,8 +397,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
       final snap=await tx.get(ref), q=await tx.get(queue);
       if(!snap.exists)throw Exception('المحل غير موجود.');
       if(archive&&((q.data()?['activeCount'] as num?)?.toInt()??0)>0)throw Exception('لا يمكن حذف المحل لوجود حجوزات نشطة. أنهِ الطابور أولاً.');
-      final before=snap.data()??{}, status=archive?'deleted':'active';
-      tx.update(ref,{'platformStatus':status,'status':'closed','updatedAt':FieldValue.serverTimestamp(),'updatedBy':actor});
+      final before=snap.data()??{}, status=archive?'deleted':'active';      tx.update(ref,{'platformStatus':status,'status':'closed','updatedAt':FieldValue.serverTimestamp(),'updatedBy':actor});
       final log=db.collection('adminAuditLogs').doc();
       tx.set(log,{'action':archive?'shop.archive':'shop.restore','targetType':'shop','targetId':id,'actorUid':actor,'createdAt':FieldValue.serverTimestamp(),
         'before':{'platformStatus':before['platformStatus']??'active','status':before['status']??'closed'},'after':{'platformStatus':status,'status':'closed'}});
@@ -797,8 +796,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
         ),
         child: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
+          children: [            Text(
               'مرحباً بك في BARBERLY',
               style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900),
             ),
@@ -1040,7 +1038,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                 decoration: const InputDecoration(labelText: 'نص الإشعار')),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                value: audience,
+                initialValue: audience,
                 decoration: const InputDecoration(labelText: 'الفئة المستهدفة'),
                 items: const [
                   DropdownMenuItem(value:'all',child:Text('الحلاقون والزبائن')),
@@ -1074,8 +1072,11 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
                   if(dialogContext.mounted) Navigator.pop(dialogContext,true);
                 } catch(error) {
                   setDialogState(()=>sending=false);
-                  if(context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content:Text('تعذر إرسال الإعلان: ${prettyError(error)}')));
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('تعذر إرسال الإعلان: ${prettyError(error)}')),
+                    );
+                  }
                 }
               },
               icon:sending?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send_rounded),
