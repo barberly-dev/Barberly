@@ -33,31 +33,69 @@ class BarberlyNotificationService {
   String? _platformAnnouncementAudience;
   Future<void> Function(String announcementId, String audience)?
       onAnnouncementOpened;
+  String? _pendingAnnouncementPayload;
+  Future<void>? _initializing;
+
+  void setAnnouncementOpenedHandler(
+    Future<void> Function(String announcementId, String audience)? handler,
+  ) {
+    onAnnouncementOpened = handler;
+    final payload = _pendingAnnouncementPayload;
+    if (handler != null && payload != null) {
+      _pendingAnnouncementPayload = null;
+      _dispatchAnnouncementPayload(payload);
+    }
+  }
 
   Future<void> initialize() async {
     if (_initialized) return;
+    if (_initializing != null) {
+      await _initializing;
+      return;
+    }
+    final initialization = _initializePlugin();
+    _initializing = initialization;
+    try {
+      await initialization;
+    } finally {
+      _initializing = null;
+    }
+  }
+
+  Future<void> _initializePlugin() async {
     const settings = InitializationSettings(
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
     );
     await _plugin.initialize(
       settings,
       onDidReceiveNotificationResponse: (response) {
-        final payload = response.payload;
-        if (payload == null) return;
-        final parts = payload.split('|');
-        if (parts.length != 3 || parts.first != 'platform-announcement') {
-          return;
-        }
-        final handler = onAnnouncementOpened;
-        if (handler != null) {
-          unawaited(handler(parts[1], parts[2]));
-        }
+        _dispatchAnnouncementPayload(response.payload);
       },
     );
+
+    final launchDetails = await _plugin.getNotificationAppLaunchDetails();
+    if (launchDetails?.didNotificationLaunchApp == true) {
+      _dispatchAnnouncementPayload(
+        launchDetails?.notificationResponse?.payload,
+      );
+    }
+
     final android = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     await android?.requestNotificationsPermission();
     _initialized = true;
+  }
+
+  void _dispatchAnnouncementPayload(String? payload) {
+    if (payload == null || payload.isEmpty) return;
+    final parts = payload.split('|');
+    if (parts.length != 3 || parts.first != 'platform-announcement') return;
+    final handler = onAnnouncementOpened;
+    if (handler == null) {
+      _pendingAnnouncementPayload = payload;
+      return;
+    }
+    unawaited(handler(parts[1], parts[2]));
   }
 
   Future<void> watchBarberBookings(String shopId) async {
