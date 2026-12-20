@@ -59,17 +59,17 @@ class PublishWorkflowSafetyTests(unittest.TestCase):
     def test_embedded_python_release_scripts_are_valid_python(self):
         source = WORKFLOW.read_text(encoding="utf-8")
         sections = (
-            source.split("id: detect", maxsplit=1)[1].split("\\n  build:", maxsplit=1)[0],
+            source.split("id: detect", maxsplit=1)[1].split("\n  build:", maxsplit=1)[0],
             source.split("id: release", maxsplit=1)[1].split(
-                "\\n      - name: Download all isolated APK artifacts", maxsplit=1
+                "\n      - name: Download all isolated APK artifacts", maxsplit=1
             )[0],
             source.split("name: Publish verified manifests", maxsplit=1)[1].split(
-                "\\n      - name: Upload APK copies as workflow artifacts", maxsplit=1
+                "\n      - name: Upload APK copies as workflow artifacts", maxsplit=1
             )[0],
         )
         for section in sections:
-            script = section.split("<<'PY'\\n", maxsplit=1)[1].split(
-                "\\n          PY", maxsplit=1
+            script = section.split("<<'PY'\n", maxsplit=1)[1].split(
+                "\n          PY", maxsplit=1
             )[0]
             ast.parse(textwrap.dedent(script))
 
