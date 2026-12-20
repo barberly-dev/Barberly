@@ -14,6 +14,7 @@ import 'notifications.dart';
 import 'spark_backend.dart';
 import 'announcement_center.dart';
 import 'engagement_hub.dart';
+import 'remote_content.dart';
 
 bool _darkModeEnabled = true;
 Color get _ink => _darkModeEnabled
@@ -1982,6 +1983,7 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                 status: !subscriptionActive ? 'الاشتراك منتهٍ' : open ? 'مفتوح' : 'مغلق',
                 isOpen: open),
             const SizedBox(height: 12),
+            const BarberlyRemoteContentCard(audience: 'customers'),
             _ShopRatingSummary(shop: shop),
             const SizedBox(height: 8),
             _ShopReviewsList(shopId: widget.shopId, compact: true),
@@ -3266,6 +3268,7 @@ class _QueueTab extends StatelessWidget {
           ),
         ]),
       ),
+      const BarberlyRemoteContentCard(audience: 'barbers'),
       _WelcomeCard(
           title: 'لوحة التحكم',
           subtitle: !subscriptionActive
