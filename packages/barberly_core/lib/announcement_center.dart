@@ -83,9 +83,7 @@ class _BarberlyAnnouncementActionState
   @override
   void dispose() {
     final service = BarberlyNotificationService.instance;
-    if (service.onAnnouncementOpened == _openFromNotification) {
-      service.onAnnouncementOpened = null;
-    }
+    service.onAnnouncementOpened = null;
     super.dispose();
   }
 
