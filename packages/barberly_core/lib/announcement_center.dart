@@ -32,6 +32,8 @@ class _BarberlyAnnouncementActionState
       .doc(widget.uid)
       .collection('items');
 
+  int? _notificationHandlerId;
+
   @override
   void initState() {
     super.initState();
@@ -43,14 +45,25 @@ class _BarberlyAnnouncementActionState
     super.didUpdateWidget(oldWidget);
     if (oldWidget.uid != widget.uid ||
         oldWidget.audience != widget.audience) {
+      _unregisterNotificationHandler();
       _registerNotificationHandler();
     }
   }
 
   void _registerNotificationHandler() {
-    BarberlyNotificationService.instance.setAnnouncementOpenedHandler(
+    _notificationHandlerId =
+        BarberlyNotificationService.instance.registerAnnouncementOpenedHandler(
       _openFromNotification,
     );
+  }
+
+  void _unregisterNotificationHandler() {
+    final id = _notificationHandlerId;
+    if (id != null) {
+      BarberlyNotificationService.instance
+          .unregisterAnnouncementOpenedHandler(id);
+      _notificationHandlerId = null;
+    }
   }
 
   Future<void> _openFromNotification(
@@ -83,8 +96,7 @@ class _BarberlyAnnouncementActionState
 
   @override
   void dispose() {
-    final service = BarberlyNotificationService.instance;
-    service.setAnnouncementOpenedHandler(null);
+    _unregisterNotificationHandler();
     super.dispose();
   }
 
