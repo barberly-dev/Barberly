@@ -26,15 +26,30 @@ Before offering installation, the app:
 
 Malformed manifests, package-ID mismatches, non-HTTPS URLs, oversized downloads, and checksum mismatches must stop the update.
 
-## Published release
+## Current release baseline
 
-The signed 2.0.1 APKs were published in [release V2.0.1](https://github.com/barberly-dev/BARBERLY-Updates/releases/tag/V2.0.1). CI verified both APK package identities, signing certificates, SHA-256 digests, and compatibility with the 2.0.0 baseline.
+The current published baseline is [BARBERLY V3.3.0](https://github.com/barberly-dev/BARBERLY-Updates/releases/tag/V3.3.0):
+- Barber: 3.3.0, build 16.
+- Customer: 3.3.0, build 16.
+- Owner: 2.5.0, build 16.
 
-## Release safety
+CI verifies package IDs, signatures, SHA-256 checksums and the established Barber/Customer signing compatibility before publication.
 
-The Android build/release workflow in `barberly-dev/BARBERLY` is currently paused by an explicit job-level guard. The existing 2.0.1 release and manifests remain published and enabled. Do not remove the guard, change the public manifests, or publish another tag/APK without separate production authorization.
+## Selective release process
 
-For the next release, update both app version/build numbers together, build one universal APK per app, verify the established signing certificate and package IDs, compare checksums, publish the exact binaries, and only then update both manifests.
+The Android release workflow detects changed application paths:
+- Changes inside `apps/barber/**` rebuild only Barber.
+- Changes inside `apps/customer/**` rebuild only Customer.
+- Changes inside `apps/owner/**` rebuild only Owner.
+- Shared `barberly_core` code changes rebuild Barber and Customer. Changes to the shared update client or package dependencies rebuild all apps.
+- Unchanged signed APKs are reused from the latest verified release and included in the new release bundle. Their manifests remain unchanged, so users of those apps do not receive a false update prompt.
+- Only manifests for rebuilt applications are advanced.
+
+Every APK in the release bundle is still checked for the correct package identity and common signing certificate. Each changed manifest includes the exact release download URL and SHA-256 digest for its APK. A new app build must increment its own version/build number in that app's `pubspec.yaml`.
+
+Changing `remote-content.json` does not trigger the APK workflow; Barber and Customer fetch the content over HTTPS and keep a local cached copy. See [REMOTE_CONTENT.md](REMOTE_CONTENT.md).
+
+Changing the Android launcher icon still requires rebuilding only the affected application because the icon is packaged inside its APK.
 
 
 ## Owner app updates
@@ -55,3 +70,9 @@ arrives while their app process is active and connected. This client-only
 announcement path does not guarantee delivery while an app is force-stopped or
 offline. Reliable background push delivery requires a trusted server sender;
 service-account credentials must never be embedded in an APK.
+
+## Persistent announcement inbox
+
+Barber and Customer have an in-app announcement inbox. Opening an announcement marks a private per-user receipt; it does not delete or alter the original platform announcement. Users can reopen announcements from the inbox. Android normally dismisses a tapped system notification, but the announcement remains in the in-app history.
+
+Notification taps route to the relevant announcement detail while the app is running, and launch payloads are retained for handling after a cold launch. Actual background delivery while the app is force-stopped or offline is not provided by local notifications alone; it still requires a trusted FCM sender.
