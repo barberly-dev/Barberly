@@ -1,5 +1,7 @@
+import ast
 from pathlib import Path
 import re
+import textwrap
 import unittest
 
 
@@ -53,6 +55,23 @@ class PublishWorkflowSafetyTests(unittest.TestCase):
         self.assertIn("if app not in changed:", source)
         self.assertIn("pathlib.Path(filename).write_text(", source)
         self.assertIn("git add barber.json customer.json owner.json", source)
+
+    def test_embedded_python_release_scripts_are_valid_python(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        sections = (
+            source.split("id: detect", maxsplit=1)[1].split("\\n  build:", maxsplit=1)[0],
+            source.split("id: release", maxsplit=1)[1].split(
+                "\\n      - name: Download all isolated APK artifacts", maxsplit=1
+            )[0],
+            source.split("name: Publish verified manifests", maxsplit=1)[1].split(
+                "\\n      - name: Upload APK copies as workflow artifacts", maxsplit=1
+            )[0],
+        )
+        for section in sections:
+            script = section.split("<<'PY'\\n", maxsplit=1)[1].split(
+                "\\n          PY", maxsplit=1
+            )[0]
+            ast.parse(textwrap.dedent(script))
 
 
 if __name__ == "__main__":
