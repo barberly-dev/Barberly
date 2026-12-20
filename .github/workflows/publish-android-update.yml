@@ -430,6 +430,7 @@ jobs:
               "tag": tag,
               "label": label,
               "changed_apps": json.dumps(sorted(changed)),
+          }
           for app, (version, build) in versions.items():
               values[f"{app}_version"] = version
               values[f"{app}_build"] = str(build)
