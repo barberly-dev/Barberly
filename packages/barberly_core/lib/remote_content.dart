@@ -43,7 +43,7 @@ class BarberlyRemoteContent {
       body: _safeText(data['body'], maxLength: 280),
       backgroundColor: _parseColor(data['backgroundColor'], 0xFF171719),
       accentColor: _parseColor(data['accentColor'], 0xFFFFB547),
-      imageUrl: uri?.scheme == 'https' && uri.host.isNotEmpty ? uri : null,
+      imageUrl: uri != null && uri.scheme == 'https' && uri.host.isNotEmpty ? uri : null,
     );
   }
 }
