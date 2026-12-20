@@ -178,7 +178,7 @@ class BarberlyNotificationService {
       }
       for (final change in snapshot.docChanges) {
         if (change.type != DocumentChangeType.added) continue;
-        final data = change.doc.data();
+        final data = change.doc.data() ?? <String, dynamic>{};
         if (data['active'] != true) continue;
         final title = (data['title'] as String? ?? 'إعلان جديد من BARBERLY').trim();
         final body = (data['body'] as String? ?? '').trim();
