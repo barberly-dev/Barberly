@@ -71,7 +71,7 @@ jobs:
               apps.update(("barber", "customer", "owner"))
           ordered = [app for app in ("barber", "customer", "owner") if app in apps]
           with open(sys.argv[2], "a", encoding="utf-8") as output:
-              output.write("apps=" + json.dumps(ordered) + "\\n")
+              output.write("apps=" + json.dumps(ordered) + "\n")
           print("Affected APKs: " + ", ".join(ordered))
           PY
 
@@ -99,13 +99,16 @@ jobs:
           APP: ${{ matrix.app }}
         run: |
           set -euo pipefail
-          APP_VERSION="$(sed -n "s/^version: *['\\"]\\?\\([^'\\"]*\\)['\\"]\\?$/\\1/p" "apps/$APP/pubspec.yaml" | head -n1)"
-          VERSION="${APP_VERSION%%+*}"
-          BUILD="${APP_VERSION##*+}"
-          if [[ -z "$APP_VERSION" || "$VERSION" == "$BUILD" || ! "$BUILD" =~ ^[0-9]+$ ]]; then
-            echo "::error::Expected apps/$APP version format x.y.z+build."
-            exit 1
-          fi
+          python3 - "$APP" <<'PY'
+          import pathlib, sys
+          app = sys.argv[1]
+          lines = pathlib.Path(f"apps/{app}/pubspec.yaml").read_text(encoding="utf-8").splitlines()
+          raw = next((line.split(":", 1)[1].strip().strip("'").strip('"')
+                      for line in lines if line.startswith("version:")), "")
+          parts = raw.split("+")
+          if len(parts) != 2 or not parts[1].isdigit() or len(parts[0].split(".")) != 3:
+              raise SystemExit(f"Expected apps/{app}/pubspec.yaml version x.y.z+build")
+          PY
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -381,7 +384,6 @@ jobs:
     if: ${{ always() && needs.detect-changes.result == 'success' && needs.build.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-barberly-release]')) }}
     name: Verify all APKs and publish stable update
     runs-on: ubuntu-latest
-    needs: build
     timeout-minutes: 20
     steps:
       - name: Checkout BARBERLY source
@@ -401,11 +403,13 @@ jobs:
           run_number = sys.argv[3]
           versions = {}
           for app in ("barber", "customer", "owner"):
-              text = pathlib.Path(f"apps/{app}/pubspec.yaml").read_text(encoding="utf-8")
-              match = re.search(r"^version:\\s*['\\"]?([0-9]+\\.[0-9]+\\.[0-9]+)\\+([0-9]+)['\\"]?\\s*$", text, re.M)
-              if not match:
+              lines = pathlib.Path(f"apps/{app}/pubspec.yaml").read_text(encoding="utf-8").splitlines()
+              raw = next((line.split(":", 1)[1].strip().strip("'").strip('"')
+                          for line in lines if line.startswith("version:")), "")
+              parts = raw.split("+")
+              if len(parts) != 2 or not parts[1].isdigit() or len(parts[0].split(".")) != 3:
                   raise SystemExit(f"Invalid version in apps/{app}/pubspec.yaml")
-              versions[app] = (match.group(1), int(match.group(2)))
+              versions[app] = (parts[0], int(parts[1]))
           if {"barber", "customer"}.issubset(changed):
               if versions["barber"] != versions["customer"]:
                   tag = f"BARBER-CUSTOMER-{run_number}"
@@ -426,10 +430,13 @@ jobs:
               "tag": tag,
               "label": label,
               "changed_apps": json.dumps(sorted(changed)),
+          for app, (version, build) in versions.items():
+              values[f"{app}_version"] = version
+              values[f"{app}_build"] = str(build)
           }
           for key, value in values.items():
               with output.open("a", encoding="utf-8") as handle:
-                  handle.write(f"{key}={value}\\n")
+                  handle.write(f"{key}={value}\n")
           print(f"Release identity: {tag}; changed apps: {', '.join(sorted(changed))}")
           PY
 
@@ -574,7 +581,7 @@ jobs:
                   "releaseNotes": f"{label} {version} (build {build}). إصلاحات وتحسينات.",
               }
               pathlib.Path(filename).write_text(
-                  json.dumps(data, ensure_ascii=False, indent=2) + "\\n",
+                  json.dumps(data, ensure_ascii=False, indent=2) + "\n",
                   encoding="utf-8",
               )
           PY
