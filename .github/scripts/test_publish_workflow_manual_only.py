@@ -45,6 +45,8 @@ class PublishWorkflowSafetyTests(unittest.TestCase):
         self.assertIn("Reuse verified APKs for unchanged applications", source)
         self.assertIn("latest verified release", source)
         self.assertIn('"changed_apps": json.dumps(sorted(changed))', source)
+        self.assertIn('not pathlib.PurePosixPath(path).name.startswith("test_")', source)
+        self.assertIn('path.startswith("packages/barberly_core/lib/")', source)
 
     def test_only_changed_application_manifests_are_advanced(self):
         source = WORKFLOW.read_text(encoding="utf-8")
