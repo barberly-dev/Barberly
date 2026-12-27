@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: barberly-validation-\${{ github.ref }}
+  group: barberly-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -30,7 +30,7 @@ jobs:
         run: ruby -e 'require "yaml"; ARGV.each { |path| YAML.parse_file(path); puts "Valid YAML: #{path}" }' .github/workflows/*.yml
 
   flutter-apps:
-    name: Flutter tests and unsigned debug APK (\${{ matrix.app }})
+    name: Flutter tests and unsigned debug APK (${{ matrix.app }})
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
@@ -57,29 +57,29 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Test Android build helper scripts
-        if: \${{ matrix.app == 'customer' }}
+        if: ${{ matrix.app == 'customer' }}
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
       - name: Generate local Android project scaffolding
-        working-directory: \${{ matrix.directory }}
+        working-directory: ${{ matrix.directory }}
         run: |
-          flutter create --platforms=android --org com.barberly --project-name \${{ matrix.project }} .
-          if [ "\${{ matrix.app }}" = "customer" ]; then
+          flutter create --platforms=android --org com.barberly --project-name ${{ matrix.project }} .
+          if [ "${{ matrix.app }}" = "customer" ]; then
             python3 ../../.github/scripts/enable_android_desugaring.py android/app
             echo "dev.steenbakker.mobile_scanner.useUnbundled=true" >> android/gradle.properties
             python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
             python3 ../../.github/scripts/configure_apk_installer.py android/app/src/main/AndroidManifest.xml
           fi
       - name: Resolve dependencies
-        working-directory: \${{ matrix.directory }}
+        working-directory: ${{ matrix.directory }}
         run: flutter pub get
       - name: Run application tests
-        working-directory: \${{ matrix.directory }}
+        working-directory: ${{ matrix.directory }}
         run: flutter test
       - name: Analyze application
-        working-directory: \${{ matrix.directory }}
+        working-directory: ${{ matrix.directory }}
         run: flutter analyze --no-pub
       - name: Build unsigned debug APK (local runner only)
-        working-directory: \${{ matrix.directory }}
+        working-directory: ${{ matrix.directory }}
         run: |
           flutter build apk --debug --dart-define=FIREBASE_PROJECT_ID=barberly-1f089
           test -s build/app/outputs/flutter-apk/app-debug.apk
