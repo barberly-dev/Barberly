@@ -1,6 +1,17 @@
 name: BARBERLY Comprehensive Validation
 
 "on":
+  push:
+    branches: [review/quality-admin-update-signing]
+    paths:
+      - 'apps/**'
+      - 'packages/**'
+      - 'admin/**'
+      - 'functions/**'
+      - 'firebase/**'
+      - 'firebase.json'
+      - '.github/scripts/**'
+      - '.github/workflows/**'
   pull_request:
     paths:
       - 'apps/**'
