@@ -1,0 +1,159 @@
+name: BARBERLY Comprehensive Validation
+
+on:
+  pull_request:
+    paths:
+      - 'apps/**'
+      - 'packages/**'
+      - 'admin/**'
+      - 'functions/**'
+      - 'firebase/**'
+      - 'firebase.json'
+      - '.github/scripts/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: barberly-validation-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  workflow-syntax:
+    name: Validate workflow YAML
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Parse workflow files
+        run: ruby -e 'require "yaml"; ARGV.each { |path| YAML.parse_file(path); puts "Valid YAML: #{path}" }' .github/workflows/*.yml
+
+  flutter-apps:
+    name: Flutter tests and unsigned debug APK (\${{ matrix.app }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: barber
+            directory: apps/barber
+            project: barberly_barber
+          - app: customer
+            directory: apps/customer
+            project: barberly_customer
+          - app: owner
+            directory: apps/owner
+            project: barberly_owner
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.5'
+          cache: true
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test Android build helper scripts
+        if: \${{ matrix.app == 'customer' }}
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
+      - name: Generate local Android project scaffolding
+        working-directory: \${{ matrix.directory }}
+        run: |
+          flutter create --platforms=android --org com.barberly --project-name \${{ matrix.project }} .
+          if [ "\${{ matrix.app }}" = "customer" ]; then
+            python3 ../../.github/scripts/enable_android_desugaring.py android/app
+            echo "dev.steenbakker.mobile_scanner.useUnbundled=true" >> android/gradle.properties
+            python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
+            python3 ../../.github/scripts/configure_apk_installer.py android/app/src/main/AndroidManifest.xml
+          fi
+      - name: Resolve dependencies
+        working-directory: \${{ matrix.directory }}
+        run: flutter pub get
+      - name: Run application tests
+        working-directory: \${{ matrix.directory }}
+        run: flutter test
+      - name: Analyze application
+        working-directory: \${{ matrix.directory }}
+        run: flutter analyze --no-pub
+      - name: Build unsigned debug APK (local runner only)
+        working-directory: \${{ matrix.directory }}
+        run: |
+          flutter build apk --debug --dart-define=FIREBASE_PROJECT_ID=barberly-1f089
+          test -s build/app/outputs/flutter-apk/app-debug.apk
+          ls -lh build/app/outputs/flutter-apk/app-debug.apk
+      # APKs intentionally remain on the ephemeral runner. No artifact or release upload.
+
+  shared-package:
+    name: Shared package tests and analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.5'
+          cache: true
+      - working-directory: packages/barberly_core
+        run: flutter pub get
+      - working-directory: packages/barberly_core
+        run: flutter test
+      - working-directory: packages/barberly_core
+        run: flutter analyze --no-pub
+
+  admin-dashboard:
+    name: Admin CRUD dashboard tests and production bundle validation
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run admin tests
+        run: npm test
+      - name: Build dashboard locally
+        run: npm run build
+      - name: Verify dashboard bundle
+        run: test -s dist/index.html
+      # No Hosting deployment and no artifact upload.
+
+  backend-emulators:
+    name: Backend and Firestore emulator tests (no deployment)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify existing Firebase project configuration
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const config = JSON.parse(fs.readFileSync('firebase.json', 'utf8'));
+          if (config.firestore?.rules !== 'firebase/firestore.rules') throw new Error('Unexpected Firestore rules path');
+          if (!fs.existsSync('firebase/firestore.rules')) throw new Error('Firestore rules missing');
+          console.log('Existing Firebase rules target verified; no deployment is performed.');
+          NODE
+      - name: Install backend dependencies
+        working-directory: functions
+        run: npm install --no-audit --no-fund
+      - name: Build backend source
+        working-directory: functions
+        run: npm run build
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools@15.36.0
+      - name: Run Auth, Firestore, and Functions emulator tests only
+        run: firebase --config firebase.json emulators:exec --only auth,firestore,functions --project demo-barberly-validation "npm --prefix functions test"
