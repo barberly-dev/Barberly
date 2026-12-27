@@ -17,7 +17,8 @@ permissions:
 
 jobs:
   deploy-owner-dashboard:
-    if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-owner-dashboard-once]')) || (github.event_name == 'workflow_dispatch' && inputs.confirm == 'DEPLOY BARBERLY HOSTING ONLY') }}
+    # Explicitly disabled: production actions are not authorized.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
