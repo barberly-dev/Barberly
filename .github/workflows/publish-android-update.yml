@@ -24,6 +24,8 @@ concurrency:
 
 jobs:
   detect-changes:
+    # Explicitly disabled: production actions are not authorized.
+    if: ${{ false }}
     name: Detect apps that need a new APK
     runs-on: ubuntu-latest
     outputs:
@@ -86,7 +88,8 @@ jobs:
 
   build:
     needs: detect-changes
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-barberly-release]')) }}
+    # Explicitly disabled: production actions are not authorized.
+    if: ${{ false }}
     name: Build and sign ${{ matrix.app }} APK
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -390,7 +393,8 @@ jobs:
 
   publish:
     needs: [detect-changes, build]
-    if: ${{ always() && needs.detect-changes.result == 'success' && needs.build.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-barberly-release]')) }}
+    # Explicitly disabled: production actions are not authorized.
+    if: ${{ false }}
     name: Verify all APKs and publish stable update
     runs-on: ubuntu-latest
     timeout-minutes: 20
