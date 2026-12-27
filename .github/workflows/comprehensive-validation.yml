@@ -1,6 +1,6 @@
 name: BARBERLY Comprehensive Validation
 
-on:
+"on":
   pull_request:
     paths:
       - 'apps/**'
