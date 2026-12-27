@@ -83,13 +83,8 @@ jobs:
   deploy-rules:
     name: Publish Firestore rules only to BARBERLY production
     needs: validate
-    if: >-
-      (github.event_name == 'workflow_dispatch' &&
-       github.ref == 'refs/heads/main' &&
-       inputs.confirm_live == true) ||
-      (github.event_name == 'push' &&
-       github.ref == 'refs/heads/main' &&
-       contains(github.event.head_commit.message, '[deploy-firestore-rules]'))
+    # Explicitly disabled: production actions are not authorized.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
