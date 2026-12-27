@@ -22,14 +22,8 @@ concurrency:
 jobs:
   deploy:
     name: Deploy trusted backend functions only
-    if: >
-      (github.event_name == 'workflow_dispatch' &&
-       github.ref == 'refs/heads/main' &&
-       inputs.confirm_live == true) ||
-      (github.event_name == 'workflow_run' &&
-       github.event.workflow_run.head_branch == 'main' &&
-       github.event.workflow_run.conclusion == 'success' &&
-       contains(github.event.workflow_run.head_commit.message, '[deploy-admin-functions]'))
+    # Explicitly disabled: production actions are not authorized.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
